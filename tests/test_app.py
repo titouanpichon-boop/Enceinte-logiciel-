@@ -16,7 +16,8 @@ def run(app, seconds):
 
 
 def test_auto_mode_switches_between_music_and_clock(tmp_path):
-    app = DisplayApp(parse_args(["--dev", "--config", str(tmp_path / "c.json")]))
+    app = DisplayApp(parse_args(["--dev", "--config", str(tmp_path / "c.json"),
+                                 "--socket", str(tmp_path / "s.sock")]))
     try:
         app.cfg.update(mode="auto", auto_delay_s=0)
         run(app, 0.3)
@@ -34,14 +35,15 @@ def test_auto_mode_switches_between_music_and_clock(tmp_path):
         run(app, 0.2)
         assert app.current == "clock"
     finally:
-        app.media.close()
+        app.close()
 
 
 def test_mode_is_persisted(tmp_path):
     cfg = tmp_path / "c.json"
-    app = DisplayApp(parse_args(["--dev", "--config", str(cfg)]))
+    sock = str(tmp_path / "s.sock")
+    app = DisplayApp(parse_args(["--dev", "--config", str(cfg), "--socket", sock]))
     app.set_mode("music")
-    app.media.close()
-    app2 = DisplayApp(parse_args(["--dev", "--config", str(cfg)]))
+    app.close()
+    app2 = DisplayApp(parse_args(["--dev", "--config", str(cfg), "--socket", sock]))
     assert app2.cfg["mode"] == "music"
-    app2.media.close()
+    app2.close()

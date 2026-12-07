@@ -7,12 +7,17 @@ ouvre une fenêtre 1024 × 600 avec le faux lecteur.
 Touches de développement : Espace lecture/pause · N morceau suivant ·
 S arrêt · M mode suivant · L paroles oui/non · +/- luminosité · Échap/Q quitter.
 Appui (tactile ou clic) sur l'écran : mode suivant.
+
+La télécommande (service web séparé) pilote l'écran par un socket Unix
+(voir enceinte/control.py) ; les changements sont appliqués dans la boucle.
 """
 from __future__ import annotations
 
 import argparse
 import os
+import signal
 import time
+import zlib
 from datetime import datetime, timedelta
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -21,9 +26,11 @@ import pygame  # noqa: E402
 
 from .. import modes, timeutil  # noqa: E402
 from ..config import Config, cache_dir, square_rect  # noqa: E402
+from ..control import socket_path  # noqa: E402
 from ..media.model import NullPlayer  # noqa: E402
 from ..media.service import MediaService  # noqa: E402
 from . import fonts  # noqa: E402
+from .control_server import ControlServer  # noqa: E402
 from .fader import Fader  # noqa: E402
 from .scenes.clock import ClockScene  # noqa: E402
 from .scenes.idle import IdleScene  # noqa: E402
@@ -31,6 +38,8 @@ from .scenes.music import MusicScene  # noqa: E402
 
 FPS = 30
 TOAST_S = 1.6
+SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
+REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color"}
 
 
 def parse_args(argv=None):
@@ -44,6 +53,7 @@ def parse_args(argv=None):
     p.add_argument("--time", default=None, help="heure simulée HH:MM (dev)")
     p.add_argument("--speed", type=float, default=1.0, help="accélère le temps simulé (dev)")
     p.add_argument("--config", default=None, help="chemin du fichier de réglages")
+    p.add_argument("--socket", default=None, help="socket de commande (télécommande)")
     p.add_argument("--debug", action="store_true", help="affiche le temps de rendu")
     return p.parse_args(argv)
 
@@ -131,11 +141,52 @@ class DisplayApp:
         self.fader = Fader(S)
         self.toast: tuple[pygame.Surface, float] | None = None
         self.running = True
+        self._save_at: float | None = None
+        self._cover_id: tuple[int, str] = (0, "")
+        self.control = ControlServer(args.socket or socket_path())
+        self.control.start()
 
     # -- commandes (appui écran, clavier ; télécommande à l'étape 3) --------
     def set_mode(self, mode: str) -> None:
         self.cfg.update(mode=mode)
         self.show_toast(modes.LABELS[self.cfg["mode"]])
+
+    def apply_changes(self, changes: dict) -> None:
+        """Changements venus de la télécommande (validés par Config)."""
+        unknown = set(changes) - REMOTE_KEYS
+        if unknown:
+            raise ValueError(f"réglage non modifiable : {', '.join(sorted(unknown))}")
+        if "mode" in changes and changes["mode"] not in modes.MODES:
+            raise ValueError(f"mode inconnu : {changes['mode']!r}")
+        before = dict(self.cfg.data)
+        self.cfg.update(persist=False, **changes)
+        self._save_at = time.monotonic() + SAVE_DELAY_S
+        after = self.cfg.data
+        if after["mode"] != before["mode"]:
+            self.show_toast(modes.LABELS[after["mode"]])
+        if (after["tile_color"], after["bg_color"]) != (before["tile_color"], before["bg_color"]):
+            self.scenes[modes.CLOCK].set_colors(after["tile_color"], after["bg_color"])
+        if after["brightness"] != before["brightness"] and self.current is not None:
+            self._force = True
+
+    def state(self, snap) -> dict:
+        cfg = self.cfg.data
+        now = self.clock_src.now()
+        out = {k: cfg[k] for k in sorted(REMOTE_KEYS)}
+        out.update(scene=self.current, time=timeutil.short_label(now.hour, now.minute),
+                   display=True, player=None)
+        st = snap.state
+        if st.has_track:
+            t = st.track
+            if snap.cover is not None and self._cover_id[0] != id(snap.cover):
+                self._cover_id = (id(snap.cover), f"{zlib.crc32(snap.cover):08x}")
+            out["player"] = {
+                "status": st.status, "title": t.title, "artist": t.artist, "album": t.album,
+                "duration_ms": t.duration_ms, "position_ms": st.position_at(),
+                "has_lyrics": snap.lyrics is not None,
+                "cover": self._cover_id[1] if snap.cover is not None else None,
+            }
+        return out
 
     def show_toast(self, label: str) -> None:
         S = self.size
@@ -180,13 +231,30 @@ class DisplayApp:
     # -- boucle --------------------------------------------------------------
     def step(self, dt: float) -> bool:
         """Une image : choisit la scène, l'anime, dessine si besoin."""
+        replies = []
+        for changes, done, box in self.control.pending():
+            try:
+                self.apply_changes(changes)
+            except (ValueError, TypeError) as e:
+                box["error"] = str(e)
+            replies.append(done)
+        if self._save_at is not None and time.monotonic() >= self._save_at:
+            self._save_at = None
+            self.cfg.save()
+        try:
+            return self._step(dt)
+        finally:
+            for done in replies:
+                done.set()
+
+    def _step(self, dt: float) -> bool:
         snap = self.media.poll()
         self.ctrl.auto_delay_s = self.cfg["auto_delay_s"]
         target = self.ctrl.scene(self.cfg["mode"], snap.state, time.monotonic())
         music = self.scenes[modes.MUSIC]
         music.set_media(snap, self.cfg["lyrics"])
 
-        force = False
+        force, self._force = getattr(self, "_force", False), False
         if target != self.current:
             if self.current is not None:
                 self.fader.start(self.square)
@@ -198,6 +266,7 @@ class DisplayApp:
             force = True
         music.wants_fade = False
 
+        self.control.publish(self.state(snap), snap.cover)
         scene = self.scenes[target]
         dirty = scene.update(self.clock_src.now(), dt) or force
         toast_on = self.toast is not None
@@ -223,6 +292,8 @@ class DisplayApp:
         return True
 
     def run(self) -> None:
+        # arrêt demandé par systemd : on sort proprement (réglages enregistrés)
+        signal.signal(signal.SIGTERM, lambda *_: setattr(self, "running", False))
         self.screen.fill((0, 0, 0))
         pygame.display.flip()
         tick = pygame.time.Clock()
@@ -237,8 +308,14 @@ class DisplayApp:
                 print(f"{self.current}: {1000 * (time.perf_counter() - t0):.1f} ms, "
                       f"{tick.get_fps():.0f} i/s", flush=True)
             tick.tick(FPS)
-        self.media.close()
+        self.close()
         pygame.quit()
+
+    def close(self) -> None:
+        if self._save_at is not None:
+            self.cfg.save()
+        self.control.stop()
+        self.media.close()
 
 
 def main(argv=None) -> None:

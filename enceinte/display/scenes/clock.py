@@ -22,13 +22,17 @@ class ClockScene(Scene):
         self._prefetching = None
         self._shown = None
         self._now = None
+        self._current: tuple | None = None   # (clé, image) affichée
 
     def set_colors(self, tile_color: str | None = None, bg_color: str | None = None) -> None:
+        """Nouvelles couleurs : l'image est recalculée en tâche de fond ;
+        l'ancienne reste affichée en attendant (pas d'écran figé)."""
         if tile_color:
             self.tile_color = tile_color
         if bg_color:
             self.bg_color = bg_color
-        self._shown = None  # force le redessin
+        if self._now is not None:
+            self._prefetch(self._now.hour)
 
     def enter(self) -> None:
         self._shown = None   # redessin complet au retour sur la scène
@@ -69,14 +73,24 @@ class ClockScene(Scene):
         self._now = now
         if now.minute >= 58:
             self._prefetch((now.hour + 1) % 24)
-        shown = (self._key(now.hour), now.hour, now.minute)
-        if shown != self._shown:   # redessin une fois par minute
+        key = self._key(now.hour)
+        with self._lock:
+            ready = self._faces.get(key)
+        if ready is not None:
+            self._current = (key, ready)
+        elif self._current is not None and self._current[0][0] == key[0]:
+            self._prefetch(now.hour)   # même heure, autres couleurs : on patiente
+        else:
+            self._current = (key, self.face_for(now.hour))   # nouvelle heure : tout de suite
+        shown = (id(self._current[1]), now.hour, now.minute)
+        if shown != self._shown:   # redessin une fois par minute (ou nouvelle image)
             self._shown = shown
             return True
         return False
 
     def draw(self, surf: pygame.Surface) -> None:
         now = self._now
-        surf.blit(self.face_for(now.hour), (0, 0))
+        (_, tile, bg), img = self._current
+        surf.blit(img, (0, 0))
         face.draw_label(surf, timeutil.short_label(now.hour, now.minute), self.size,
-                        face.parse_color(self.tile_color), self.bg_color)
+                        face.parse_color(tile), bg)

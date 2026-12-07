@@ -14,7 +14,7 @@ télécommande installable sur le téléphone (PWA).
 |---|---|---|
 | 1 | Écran de l'heure en simulation | ✅ |
 | 2 | Écran musique (avec et sans paroles), modes, faux lecteur | ✅ |
-| 3 | Télécommande PWA + API REST | à faire |
+| 3 | Télécommande PWA + API REST | ✅ |
 | 4 | Bluetooth, I2S, systemd, script d'installation sur le Pi | à faire |
 
 ## Essayer sur PC
@@ -24,6 +24,7 @@ pip install -r requirements-dev.txt
 python3 -m enceinte.display --dev                    # fenêtre 1024×600 + faux lecteur
 python3 -m enceinte.display --dev --time 9:58 --speed 120   # heure accélérée
 python3 -m enceinte.display --dev --online           # vraies pochettes/paroles en ligne
+python3 -m enceinte.remote --port 8080               # télécommande : http://localhost:8080
 python3 tools/capture.py clock --time 15:42          # capture PNG du carré
 python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"
 python3 tools/capture.py music --track 0 --pos 33    # musique avec paroles
@@ -111,6 +112,68 @@ position est calculée localement (`PlayerState.position_at`).
 | Musique | le morceau en cours (même en pause), sinon « Aucune lecture » |
 | Auto | la musique dès que ça joue ; l'heure après `auto_delay_s` secondes sans lecture |
 
+## La télécommande
+
+![Télécommande sur iPhone](docs/captures/telecommande-iphone.png)
+
+Servie par l'enceinte sur **http://enceinte.local**, sans aucune ressource
+externe. Elle propose :
+
+- un aperçu de ce qui est affiché (pochette, titre, progression, ou l'heure) ;
+- les boutons Heure / Musique / Auto, avec le mode actif en rouge ;
+- l'interrupteur Paroles, le curseur de luminosité et le délai du mode Auto ;
+- les couleurs de l'heure : six combinaisons prêtes, ou un choix libre pour
+  les tuiles et le fond.
+
+L'écran réagit en environ 35 ms (mesuré sur PC). L'état se rafraîchit toutes
+les 2 s quand l'appli est ouverte.
+
+### Installer la télécommande comme une appli
+
+- **iPhone (Safari)** : ouvrir http://enceinte.local, toucher **Partager**,
+  puis **Sur l'écran d'accueil**. L'appli s'ouvre ensuite en plein écran, sans
+  barre d'adresse, avec son icône.
+- **Android (Chrome)** : menu **⋮**, puis **Ajouter à l'écran d'accueil**.
+  Chrome n'installe en vraie appli plein écran que les sites en HTTPS. En
+  HTTP local, il crée un raccourci qui s'ouvre avec la barre d'adresse. Pour
+  avoir le plein écran : `chrome://flags`, option *Insecure origins treated
+  as secure*, ajouter `http://enceinte.local`, relancer Chrome, puis
+  réinstaller.
+
+### API
+
+| Méthode | Chemin | Corps | Réponse |
+|---|---|---|---|
+| GET | `/api/state` | — | état complet (503 si l'écran ne répond pas) |
+| GET | `/api/mode` | — | `{"mode": "auto"}` |
+| POST | `/api/mode` | `{"mode": "clock" \| "music" \| "auto"}` | état |
+| POST | `/api/settings` | un ou plusieurs de `mode`, `lyrics`, `brightness`, `auto_delay_s`, `tile_color`, `bg_color` | état |
+| GET | `/api/cover` | — | pochette en cours (image), 404 sinon |
+
+```bash
+curl -X POST -H 'Content-Type: application/json' -d '{"mode":"clock"}' http://enceinte.local/api/mode
+```
+
+Si l'écran est arrêté, un réglage envoyé est écrit directement dans le
+fichier de configuration (réponse 202) et appliqué au prochain démarrage.
+
+L'API n'a pas de mot de passe : toute personne connectée au même Wi-Fi peut
+changer l'affichage.
+
+### Fonctionnement
+
+```
+téléphone ──HTTP──▶ enceinte-remote (Flask + waitress)
+                         │  socket Unix (JSON, une ligne)
+                         ▼
+                    enceinte-display (pygame) ── possède l'état et les réglages
+```
+
+Les changements arrivent dans la boucle d'affichage au plus une image plus
+tard. Les réglages sont écrits sur la carte SD 1,5 s après le dernier
+changement, pour qu'un mouvement du curseur ne provoque pas des dizaines
+d'écritures.
+
 ## Réglages (`data/config.json` sur PC, `/var/lib/enceinte/config.json` sur le Pi)
 
 ```json
@@ -133,12 +196,15 @@ enceinte/            code Python
   timeutil.py        heure locale, 12 h, a.m./p.m.
   modes.py           choix de la scène selon le mode (Heure, Musique, Auto)
   media/             métadonnées (faux lecteur ; BlueZ à l'étape 4), pochettes, paroles
+  control.py         canal de commande télécommande → écran (socket Unix)
   display/           application d'écran (app.py, scènes heure/musique/aucune lecture)
+  remote/            télécommande : server.py (API + PWA), static/ (HTML, CSS, JS, icônes)
 assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
 docs/captures/       captures du carré à chaque étape
 tools/capture.py     rendu sans écran du carré en PNG
 tools/animate.py     GIF du défilement des paroles
+tools/make_icons.py  icônes de la télécommande (mosaïque bombée)
 tests/               tests (pytest)
 ```
 

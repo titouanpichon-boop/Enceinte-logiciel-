@@ -69,10 +69,17 @@ def _lit_bbox(bmp: np.ndarray):
 def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
                bg_color=DEFAULT_BG_COLOR, ss: int = 2) -> pygame.Surface:
     """Fond + mosaïque du carré pour l'heure « text » (ex. « 7 », « 10 »)."""
+    return build_mosaic(size, pixelfont.text_bitmap(text), tile_color, bg_color, ss)
+
+
+def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
+                 bg_color=DEFAULT_BG_COLOR, ss: int = 2, dial_scale: float = DIAL_SCALE,
+                 tile_aspect: float = TILE_ASPECT) -> pygame.Surface:
+    """Fond + mosaïque bombée d'un motif booléen quelconque [ligne, colonne]."""
     n = size * ss
     c = ((np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0)
     x, y = np.meshgrid(c, c)              # carré normalisé, -1..1
-    u, v = x * DIAL_SCALE, y * DIAL_SCALE  # unités « cadran »
+    u, v = x * dial_scale, y * dial_scale  # unités « cadran »
 
     # Projection sphérique : le chiffre est posé sur une sphère vue de face.
     rho = np.sqrt(u * u + v * v) / SPHERE_R
@@ -85,14 +92,13 @@ def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
     nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
 
     # Grille du chiffre, centrée sur les tuiles réellement allumées
-    bmp = pixelfont.text_bitmap(text)
     rows, cols = bmp.shape
     r0, r1, c0, c1 = _lit_bbox(bmp)
     cell_h = 2 * GLYPH_HALF_H / rows
-    cell_w = cell_h * TILE_ASPECT
+    cell_w = cell_h * tile_aspect
     if (c1 - c0) * cell_w > MAX_W:
         cell_w = MAX_W / (c1 - c0)
-        cell_h = cell_w / TILE_ASPECT
+        cell_h = cell_w / tile_aspect
     gx = su / cell_w + (c0 + c1) / 2
     gy = sv / cell_h + (r0 + r1) / 2
     ci = np.floor(gx).astype(np.int32)

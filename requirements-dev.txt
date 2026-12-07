@@ -1,4 +1,7 @@
-# PC de développement (sur le Pi, tout vient d'apt : python3-pygame, python3-numpy…)
+# PC de développement. Sur le Pi, tout vient d'apt :
+#   python3-pygame python3-numpy python3-flask python3-waitress
 pygame>=2.1.2
 numpy>=1.24
+flask>=2.2
+waitress>=2.1
 pytest

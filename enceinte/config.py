@@ -119,10 +119,12 @@ class Config:
     def __getitem__(self, key):
         return self.data[key]
 
-    def update(self, **changes) -> dict:
-        """Applique des changements, valide, enregistre. Renvoie les données."""
+    def update(self, persist: bool = True, **changes) -> dict:
+        """Applique des changements, valide, enregistre (sauf persist=False :
+        l'appelant enregistrera plus tard). Renvoie les données."""
         self.data = validate(_merge(self.data, changes))
-        self.save()
+        if persist:
+            self.save()
         return self.data
 
     def save(self) -> None:

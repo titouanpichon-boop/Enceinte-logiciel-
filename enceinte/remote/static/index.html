@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ferrofluid One</title>
+  <meta name="theme-color" content="#111114">
+  <meta name="color-scheme" content="dark">
+  <!-- iPhone : plein écran sans barre d'adresse une fois ajoutée à l'écran d'accueil -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Enceinte">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Ferrofluid One</h1>
+      <span id="link" class="link" role="status"><i></i><span>Connexion…</span></span>
+    </header>
+
+    <!-- Aperçu de ce qui est affiché -->
+    <section class="card now" aria-live="polite">
+      <div id="art" class="art"><img id="cover" alt=""></div>
+      <div class="now-text">
+        <p id="now-scene" class="eyebrow">—</p>
+        <p id="now-title" class="title">—</p>
+        <p id="now-sub" class="sub"></p>
+        <div id="progress" class="progress" hidden><span></span></div>
+      </div>
+    </section>
+
+    <!-- Modes -->
+    <section class="card">
+      <h2>Affichage</h2>
+      <div class="modes" role="group" aria-label="Mode d'affichage">
+        <button data-mode="clock" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          Heure
+        </button>
+        <button data-mode="music" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+          Musique
+        </button>
+        <button data-mode="auto" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>
+          Auto
+        </button>
+      </div>
+      <p id="mode-help" class="help"></p>
+    </section>
+
+    <!-- Réglages -->
+    <section class="card">
+      <label class="row">
+        <span>Paroles</span>
+        <input id="lyrics" type="checkbox" role="switch" class="switch">
+      </label>
+      <div class="row col">
+        <div class="row-head"><span>Luminosité</span><output id="brightness-val">—</output></div>
+        <input id="brightness" type="range" min="5" max="100" step="1" aria-label="Luminosité">
+      </div>
+      <div class="row col">
+        <div class="row-head"><span>Mode Auto : retour à l'heure après</span><output id="delay-val">—</output></div>
+        <input id="delay" type="range" min="0" max="60" step="1" aria-label="Délai du mode Auto">
+      </div>
+    </section>
+
+    <!-- Couleurs de l'heure -->
+    <section class="card">
+      <h2>Couleurs de l'heure</h2>
+      <div class="presets" id="presets"></div>
+      <div class="colors">
+        <label><input id="tile" type="color"> Tuiles</label>
+        <label><input id="bg" type="color"> Fond</label>
+      </div>
+    </section>
+
+    <p id="install" class="install" hidden></p>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
