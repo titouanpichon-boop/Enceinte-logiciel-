@@ -41,3 +41,10 @@ def test_square_centered_and_clamped():
     assert square_rect(cfg, 1024, 600) == (212, 0, 600, 600)
     cfg = {"square": {"size": 500, "x": 900, "y": 20}}
     assert square_rect(cfg, 1024, 600) == (524, 20, 500, 500)
+
+
+def test_tile_color_validation(tmp_path):
+    p = tmp_path / "c.json"
+    cfg = Config(p)
+    assert cfg.update(tile_color="e2b85a")["tile_color"] == "#E2B85A"
+    assert cfg.update(tile_color="rouge")["tile_color"] == "#F3E7D3"

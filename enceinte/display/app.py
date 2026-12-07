@@ -80,7 +80,7 @@ def main(argv=None) -> None:
     dim.fill((0, 0, 0))
 
     clock_src = SimClock(cfg["timezone"], args.time, args.speed)
-    scene = ClockScene(size)
+    scene = ClockScene(size, cfg["tile_color"])
     screen.fill((0, 0, 0))
     pygame.display.flip()
 

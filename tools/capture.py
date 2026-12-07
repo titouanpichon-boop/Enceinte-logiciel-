@@ -2,7 +2,7 @@
 
 Exemples :
   python3 tools/capture.py clock --time 10:09 -o docs/captures/heure-10h09.png
-  python3 tools/capture.py clock --time 15:42 --size 600
+  python3 tools/capture.py clock --time 21:05 --color "#E2B85A"
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ def main() -> None:
     p.add_argument("scene", choices=["clock"])
     p.add_argument("--time", default=None, help="HH:MM[:SS]")
     p.add_argument("--size", type=int, default=600)
+    p.add_argument("--color", default=None, help="couleur des tuiles #RRGGBB")
     p.add_argument("-o", "--out", default=None)
     args = p.parse_args()
 
@@ -40,7 +41,7 @@ def main() -> None:
     from enceinte.display.scenes.clock import ClockScene
 
     t0 = time.perf_counter()
-    scene = ClockScene(args.size)
+    scene = ClockScene(args.size, args.color) if args.color else ClockScene(args.size)
     t1 = time.perf_counter()
     scene.update(now, 0)
     surf = pygame.Surface((args.size, args.size))
@@ -53,8 +54,8 @@ def main() -> None:
     out = args.out or f"docs/captures/{args.scene}-{now:%H%M}.png"
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     pygame.image.save(surf, out)
-    print(f"{out}  fond {1000*(t1-t0):.0f} ms, 1er rendu (cadran) {1000*(t2-t1):.0f} ms, "
-          f"rendu courant {100*(t4-t3):.1f} ms")
+    print(f"{out}  init {1000*(t1-t0):.0f} ms, 1er rendu (calcul de l'image) "
+          f"{1000*(t2-t1):.0f} ms, rendu courant {100*(t4-t3):.1f} ms")
 
 
 if __name__ == "__main__":

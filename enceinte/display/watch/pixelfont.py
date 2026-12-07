@@ -150,11 +150,22 @@ def glyph(ch: str) -> np.ndarray:
     return np.array([[c == "#" for c in row] for row in _GLYPHS[ch]], dtype=bool)
 
 
+def _trim(g: np.ndarray) -> np.ndarray:
+    cols = np.where(g.any(axis=0))[0]
+    return g[:, cols[0]:cols[-1] + 1]
+
+
 def text_bitmap(text: str, spacing: int = 1) -> np.ndarray:
-    """Bitmap booléen [ligne, colonne] du texte (chiffres uniquement)."""
+    """Bitmap booléen [ligne, colonne] du texte (chiffres uniquement).
+
+    Avec plusieurs chiffres, les colonnes vides de chaque chiffre sont retirées
+    pour que l'écart entre deux chiffres soit toujours de « spacing » tuiles.
+    """
+    if len(text) == 1:
+        return glyph(text)
     parts = []
     for i, ch in enumerate(text):
         if i:
             parts.append(np.zeros((ROWS, spacing), dtype=bool))
-        parts.append(glyph(ch))
+        parts.append(_trim(glyph(ch)))
     return np.concatenate(parts, axis=1)
