@@ -341,6 +341,7 @@ enceinte/            code Python
 assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
 docs/captures/       captures du carré à chaque étape
+docs/historique.md   résumé de la discussion et des décisions
 tools/capture.py     rendu sans écran du carré en PNG
 tools/animate.py     GIF du défilement des paroles
 tools/make_icons.py  icônes de la télécommande (mosaïque bombée)

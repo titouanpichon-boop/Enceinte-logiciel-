@@ -1,0 +1,64 @@
+# Historique du projet (discussion avec Claude)
+
+Résumé des échanges qui ont mené au logiciel actuel, pour reprendre le
+travail plus tard sans tout réexpliquer.
+
+## Le cahier des charges de départ (7 décembre 2026)
+
+- Enceinte Bluetooth DIY « Ferrofluid One » : Raspberry Pi Zero 2 W (512 Mo,
+  Raspberry Pi OS Lite 64 bits Bookworm), écran Waveshare 7" HDMI tactile
+  1024×600, DAC I2S, ampli WONDOM JAB4, Wi-Fi.
+- Écran : application plein écran native (pygame en KMS/DRM, sans
+  navigateur), affichage dans un carré de 600×600 centré et réglable.
+  Deux écrans : l'heure ou la musique.
+- Télécommande : appli web (PWA) servie par le Pi sur http://enceinte.local,
+  avec une API REST.
+- Réglages gardés en JSON, mode Auto, appui sur l'écran = mode suivant,
+  fondus, polices libres (OFL), pas de logos, tests, README en français,
+  script d'installation pour un Pi neuf.
+- Méthode : 4 étapes avec captures.
+
+## Décisions de design (dans l'ordre)
+
+1. **Heure** : format 12 h, un seul grand chiffre (deux pour 10, 11, 12),
+   « a.m. » / « p.m. » en petit en bas. Téléphone : iPhone.
+2. Fond **rouge** sur tout le carré, sans coussin ni aiguilles, chiffres
+   recentrés, couleur des tuiles réglable.
+3. Ajout des **minutes discrètes** en bas (« 10:09 a.m. »), couleur du fond
+   réglable, chiffres **plus bombés**.
+4. Police des minutes plus droite, plus épaisse, bords arrondis :
+   **Nunito Black**.
+5. **Pause** de la musique : simple flou.
+
+Couleurs par défaut : fond `#D8283A`, tuiles `#F3E7D3`.
+
+## Étapes
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Écran de l'heure en simulation | fait |
+| 2 | Écran musique (avec / sans paroles), modes, faux lecteur | fait |
+| 3 | Télécommande PWA + API REST | fait |
+| 4 | Bluetooth (BlueZ, BlueALSA), sortie I2S, services systemd, `install.sh` | fait, **à valider sur le Pi** |
+
+## Points notés en route
+
+- L'iPhone n'envoie pas la pochette en Bluetooth (AVRCP BIP) : pochette
+  cherchée en ligne (iTunes), paroles synchronisées via LRCLIB, avec cache.
+- Premier essai de la télécommande : page noire, car le téléphone était en
+  5G et rien n'était encore installé sur le Pi. Le téléphone doit être sur
+  le **même Wi-Fi** que l'enceinte.
+- Android n'installe la PWA en plein écran qu'en HTTPS (contournement par
+  `chrome://flags`, voir README).
+- Le calcul du cadran de l'heure prenait ~300 Mo de mémoire : refait par
+  bandes (~70 Mo), indispensable sur un Pi à 512 Mo.
+- Un appui tactile était compté deux fois (doigt + souris simulée) :
+  corrigé.
+
+## Reste à faire
+
+- Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour
+  l'option `--dac` de `install.sh`.
+- Installer sur le Pi (voir README), puis envoyer la sortie de
+  `sudo ./system/diag.sh` et `python3 tools/bench.py` pour corriger ce qui
+  ne marche pas sur le vrai matériel.
