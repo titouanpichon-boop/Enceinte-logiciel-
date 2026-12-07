@@ -2,7 +2,7 @@
 
 Exemples :
   python3 tools/capture.py clock --time 10:09 -o docs/captures/heure-10h09.png
-  python3 tools/capture.py clock --time 21:05 --color "#E2B85A"
+  python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ def main() -> None:
     p.add_argument("--time", default=None, help="HH:MM[:SS]")
     p.add_argument("--size", type=int, default=600)
     p.add_argument("--color", default=None, help="couleur des tuiles #RRGGBB")
+    p.add_argument("--bg", default=None, help="couleur du fond #RRGGBB")
     p.add_argument("-o", "--out", default=None)
     args = p.parse_args()
 
@@ -41,7 +42,8 @@ def main() -> None:
     from enceinte.display.scenes.clock import ClockScene
 
     t0 = time.perf_counter()
-    scene = ClockScene(args.size, args.color) if args.color else ClockScene(args.size)
+    colors = {k: v for k, v in (("tile_color", args.color), ("bg_color", args.bg)) if v}
+    scene = ClockScene(args.size, **colors)
     t1 = time.perf_counter()
     scene.update(now, 0)
     surf = pygame.Surface((args.size, args.size))

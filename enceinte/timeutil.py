@@ -1,4 +1,4 @@
-"""Heure locale et géométrie des aiguilles (logique pure, testable)."""
+"""Heure locale, format 12 h et a.m./p.m. (logique pure, testable)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -22,12 +22,6 @@ def meridiem(hour24: int) -> str:
     return "a.m." if hour24 < 12 else "p.m."
 
 
-def hand_angles(hour24: int, minute: int, second: float = 0.0) -> tuple[float, float]:
-    """Angles (degrés, sens horaire depuis midi) des aiguilles heure et minute.
-
-    Mouvement continu : l'aiguille des minutes avance avec les secondes,
-    celle des heures avec les minutes.
-    """
-    minute_angle = (minute + second / 60.0) * 6.0
-    hour_angle = ((hour24 % 12) + minute / 60.0 + second / 3600.0) * 30.0
-    return hour_angle % 360.0, minute_angle % 360.0
+def short_label(hour24: int, minute: int) -> str:
+    """Ligne discrète du bas : « 10:09 a.m. », « 3:42 p.m. »."""
+    return f"{hour12(hour24)}:{minute:02d} {meridiem(hour24)}"

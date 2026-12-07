@@ -25,6 +25,7 @@ DEFAULTS: dict = {
     "auto_delay_s": 10,       # mode Auto : délai avant de revenir à l'heure
     "timezone": "Europe/Paris",
     "tile_color": "#F3E7D3",  # couleur des tuiles du chiffre de l'heure
+    "bg_color": "#D8283A",    # couleur du fond de l'écran de l'heure
     "square": {               # zone carrée affichée sur l'écran
         "size": 600,
         "x": None,            # None = centré horizontalement
@@ -69,11 +70,12 @@ def validate(cfg: dict) -> dict:
         cfg["auto_delay_s"] = max(0, min(600, int(cfg["auto_delay_s"])))
     except (TypeError, ValueError):
         cfg["auto_delay_s"] = DEFAULTS["auto_delay_s"]
-    tc = cfg["tile_color"]
-    if not (isinstance(tc, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", tc.strip())):
-        cfg["tile_color"] = DEFAULTS["tile_color"]
-    else:
-        cfg["tile_color"] = "#" + tc.strip().lstrip("#").upper()
+    for key in ("tile_color", "bg_color"):
+        c = cfg[key]
+        if isinstance(c, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", c.strip()):
+            cfg[key] = "#" + c.strip().lstrip("#").upper()
+        else:
+            cfg[key] = DEFAULTS[key]
     sq = cfg["square"]
     try:
         sq["size"] = max(100, min(2000, int(sq["size"])))

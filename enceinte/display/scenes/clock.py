@@ -1,4 +1,5 @@
-"""Scène Heure : fond rouge et chiffre de l'heure en mosaïque bombée."""
+"""Scène Heure : fond de couleur, chiffre de l'heure en mosaïque bombée et,
+en bas, l'heure complète en petit (« 10:09 a.m. »)."""
 from __future__ import annotations
 
 import threading
@@ -11,27 +12,31 @@ from .base import Scene
 
 
 class ClockScene(Scene):
-    def __init__(self, size: int, tile_color: str = face.DEFAULT_TILE_COLOR):
+    def __init__(self, size: int, tile_color: str = face.DEFAULT_TILE_COLOR,
+                 bg_color: str = face.DEFAULT_BG_COLOR):
         super().__init__(size)
         self.tile_color = tile_color
+        self.bg_color = bg_color
         self._faces: dict[tuple, pygame.Surface] = {}
         self._lock = threading.Lock()
         self._prefetching = None
         self._shown = None
         self._now = None
 
-    def set_tile_color(self, color: str) -> None:
-        if color != self.tile_color:
-            self.tile_color = color
-            self._shown = None  # force le redessin
+    def set_colors(self, tile_color: str | None = None, bg_color: str | None = None) -> None:
+        if tile_color:
+            self.tile_color = tile_color
+        if bg_color:
+            self.bg_color = bg_color
+        self._shown = None  # force le redessin
 
-    # -- cache des images (une par heure affichée et par couleur) -----------
+    # -- cache des images (une par heure affichée et par couleurs) ----------
     def _key(self, hour24: int) -> tuple:
-        return timeutil.hour12(hour24), timeutil.meridiem(hour24), self.tile_color
+        return timeutil.hour12(hour24), self.tile_color, self.bg_color
 
     def _build(self, key: tuple) -> pygame.Surface:
-        text, mer, color = key
-        surf = face.build_face(self.size, str(text), mer, color)
+        text, tile, bg = key
+        surf = face.build_face(self.size, str(text), tile, bg)
         with self._lock:
             self._faces[key] = surf
             while len(self._faces) > 2:  # heure courante + suivante
@@ -57,11 +62,14 @@ class ClockScene(Scene):
         self._now = now
         if now.minute >= 58:
             self._prefetch((now.hour + 1) % 24)
-        key = self._key(now.hour)
-        if key != self._shown:   # l'image ne change qu'au changement d'heure
-            self._shown = key
+        shown = (self._key(now.hour), now.hour, now.minute)
+        if shown != self._shown:   # redessin une fois par minute
+            self._shown = shown
             return True
         return False
 
     def draw(self, surf: pygame.Surface) -> None:
-        surf.blit(self.face_for(self._now.hour), (0, 0))
+        now = self._now
+        surf.blit(self.face_for(now.hour), (0, 0))
+        face.draw_label(surf, timeutil.short_label(now.hour, now.minute), self.size,
+                        face.parse_color(self.tile_color), self.bg_color)

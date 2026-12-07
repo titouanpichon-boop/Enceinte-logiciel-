@@ -48,3 +48,10 @@ def test_tile_color_validation(tmp_path):
     cfg = Config(p)
     assert cfg.update(tile_color="e2b85a")["tile_color"] == "#E2B85A"
     assert cfg.update(tile_color="rouge")["tile_color"] == "#F3E7D3"
+
+
+def test_bg_color_validation(tmp_path):
+    cfg = Config(tmp_path / "c.json")
+    assert cfg["bg_color"] == "#D8283A"
+    assert cfg.update(bg_color="#14213d")["bg_color"] == "#14213D"
+    assert cfg.update(bg_color=123)["bg_color"] == "#D8283A"

@@ -28,7 +28,23 @@ def scene():
 def test_face_cache_per_hour(scene):
     a = scene.face_for(9)
     assert scene.face_for(9) is a           # même heure : cache
-    assert scene.face_for(21) is not a      # p.m. : autre image
+    assert scene.face_for(21) is a          # 9 p.m. : même chiffre, même image
+    assert scene.face_for(10) is not a
+
+
+def test_redraw_once_per_minute(scene):
+    from datetime import datetime
+    scene.update(datetime(2026, 12, 7, 10, 9, 0), 0)
+    assert scene.update(datetime(2026, 12, 7, 10, 9, 30), 0) is False
+    assert scene.update(datetime(2026, 12, 7, 10, 10, 0), 0) is True
+
+
+def test_bg_color_changes():
+    from enceinte.display.scenes.clock import ClockScene
+    navy = ClockScene(300, bg_color="#14213D")
+    arr = _render(navy, 3)
+    r, g, b = arr[150, 20]                   # haut du carré, hors chiffre
+    assert b > r and b > g
 
 
 def _render(scene, hour):

@@ -1,8 +1,10 @@
-"""Écran de l'heure : fond rouge plein carré et chiffre de l'heure en mosaïque
-de tuiles posées sur une sphère (effet bombé), « a.m. » / « p.m. » en bas.
+"""Écran de l'heure : fond de couleur plein carré et chiffre de l'heure en
+mosaïque de tuiles posées sur une sphère (effet bombé). En bas, discrètement,
+l'heure complète « 10:09 a.m. ».
 
-L'image entière est calculée avec numpy une fois par heure (ou au changement
-de couleur des tuiles), puis mise en cache sous forme de Surface pygame.
+L'image de fond + mosaïque est calculée avec numpy une fois par heure (ou au
+changement de couleur), puis mise en cache. Seule la petite ligne du bas est
+redessinée chaque minute.
 """
 from __future__ import annotations
 
@@ -12,17 +14,18 @@ import pygame
 from .. import fonts
 from . import pixelfont
 
-RED = (0xD8, 0x28, 0x3A)
+DEFAULT_BG_COLOR = "#D8283A"     # rouge (réglable : config « bg_color »)
 DEFAULT_TILE_COLOR = "#F3E7D3"   # ivoire chaud (réglable : config « tile_color »)
 
 # Mosaïque, en unités « cadran » : demi-côté du carré = 1 / DIAL_SCALE
-DIAL_SCALE = 1.0 / 0.80   # le chiffre occupe la zone centrale (marges autour)
-SPHERE_R = 1.13           # rayon de la sphère virtuelle (plus petit = plus bombé)
-GLYPH_HALF_H = 0.88       # demi-hauteur du chiffre avant déformation
+DIAL_SCALE = 1.08   # plus grand = chiffre plus petit (marges autour)
+SPHERE_R = 1.00           # rayon de la sphère virtuelle (silhouette)
+BULGE = 2.2               # force de l'effet bombé (1 = sphère simple, plus = plus bombé)
+GLYPH_HALF_H = 0.84       # demi-hauteur du chiffre avant déformation
 TILE_ASPECT = 1.30        # tuiles plus larges que hautes
 JOINT_X, JOINT_Y = 0.16, 0.17  # largeur des joints (fraction de cellule)
-MAX_W = 2.55              # largeur max du texte (deux chiffres : on réduit)
-MERIDIEM_Y = 0.86         # position verticale de a.m./p.m. (fraction du demi-côté)
+MAX_W = 2.3              # largeur max du texte (deux chiffres : on réduit)
+LABEL_Y = 0.86            # position verticale de la ligne du bas (fraction du demi-côté)
 
 
 def parse_color(value, default=DEFAULT_TILE_COLOR) -> tuple[int, int, int]:
@@ -63,9 +66,9 @@ def _lit_bbox(bmp: np.ndarray):
     return rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
 
 
-def build_face(size: int, text: str, meridiem: str | None,
-               tile_color=DEFAULT_TILE_COLOR, ss: int = 2) -> pygame.Surface:
-    """Image complète du carré pour l'heure « text » (ex. « 7 », « 10 »)."""
+def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
+               bg_color=DEFAULT_BG_COLOR, ss: int = 2) -> pygame.Surface:
+    """Fond + mosaïque du carré pour l'heure « text » (ex. « 7 », « 10 »)."""
     n = size * ss
     c = ((np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0)
     x, y = np.meshgrid(c, c)              # carré normalisé, -1..1
@@ -75,7 +78,9 @@ def build_face(size: int, text: str, meridiem: str | None,
     rho = np.sqrt(u * u + v * v) / SPHERE_R
     on_sphere = rho < 0.999
     rho_c = np.clip(rho, 1e-6, 0.999)
-    k = np.arcsin(rho_c) / rho_c          # ≥ 1, croît vers les bords → compression
+    # ≥ 1, croît vers les bords → compression ; BULGE accentue le contraste
+    # entre le centre (agrandi) et les bords (écrasés).
+    k = (np.arcsin(rho_c) / rho_c) ** BULGE
     su, sv = u * k, v * k
     nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
 
@@ -99,33 +104,34 @@ def build_face(size: int, text: str, meridiem: str | None,
     jx, jy = JOINT_X / 2, JOINT_Y / 2
     tile = on & (fx > jx) & (fx < 1 - jx) & (fy > jy) & (fy < 1 - jy)
 
-    # Fond rouge : léger halo au centre, plus sombre vers les bords et les coins
+    # Fond : léger halo au centre, plus sombre vers les bords et les coins
     r = np.sqrt(x * x + y * y)
-    red_shade = 1.06 - 0.42 * _smoothstep(0.15, 1.45, r) - 0.04 * y
-    img = np.array(RED, dtype=np.float32)[None, None, :] * red_shade[..., None]
+    bg_shade = 1.06 - 0.42 * _smoothstep(0.15, 1.45, r) - 0.04 * y
+    bg = np.array(parse_color(bg_color, DEFAULT_BG_COLOR), dtype=np.float32)
+    img = bg[None, None, :] * bg_shade[..., None]
 
     # Tuiles : éclairage sphérique, reflet spéculaire, biseau haut/bas
     base = np.array(parse_color(tile_color), dtype=np.float32)
-    lam = 0.50 + 0.50 * nz ** 1.4
+    lam = 0.42 + 0.58 * nz ** 1.2
     bevel = 0.10 * (0.5 - fy) + 0.04 * (0.5 - fx)
     spec = 0.22 * np.exp(-((u + 0.38) ** 2 + (v + 0.45) ** 2) / 0.18)
     tile_rgb = base[None, None, :] * (lam + bevel)[..., None] + 255.0 * spec[..., None]
-    # ombre portée douce des tuiles sur le rouge (relief)
     img = np.where(tile[..., None], tile_rgb, img)
 
     # Réduction ss× (moyenne) → anticrénelage
     img = img.reshape(size, ss, size, ss, 3).mean(axis=(1, 3))
-    surf = _to_surface(img)
-    if meridiem:
-        _draw_meridiem(surf, meridiem, size, parse_color(tile_color))
-    return surf
+    return _to_surface(img)
 
 
-def _draw_meridiem(surf: pygame.Surface, label: str, size: int, color) -> None:
+def draw_label(surf: pygame.Surface, label: str, size: int,
+               color, bg_color=DEFAULT_BG_COLOR) -> None:
+    """Ligne discrète en bas du carré (ex. « 10:09 a.m. »)."""
     font = fonts.get("serif_italic", int(size * 0.060))
-    cx, cy = size / 2, size / 2 * (1 + MERIDIEM_Y)
-    shadow = font.render(label, True, (90, 10, 20))
+    cx, cy = size / 2, size / 2 * (1 + LABEL_Y)
+    shade = tuple(int(c * 0.40) for c in parse_color(bg_color, DEFAULT_BG_COLOR))
+    shadow = font.render(label, True, shade)
     shadow.set_alpha(150)
     text = font.render(label, True, color)
+    text.set_alpha(225)
     surf.blit(shadow, shadow.get_rect(center=(cx + 1, cy + 2)))
     surf.blit(text, text.get_rect(center=(cx, cy)))

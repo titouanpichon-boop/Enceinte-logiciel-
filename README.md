@@ -24,7 +24,7 @@ pip install -r requirements-dev.txt
 python3 -m enceinte.display --dev                    # heure réelle, fenêtre 1024×600
 python3 -m enceinte.display --dev --time 9:58 --speed 120   # temps accéléré
 python3 tools/capture.py clock --time 15:42          # capture PNG du carré
-python3 tools/capture.py clock --time 21:05 --color "#E2B85A"   # autre couleur
+python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"   # autres couleurs
 python3 -m pytest -q                                 # tests
 ```
 
@@ -34,25 +34,27 @@ python3 -m pytest -q                                 # tests
 
 ![Écran de l'heure](docs/captures/heure-planche.png)
 
-- Fond rouge sur tout le carré, plus sombre vers les bords.
+- Fond de couleur sur tout le carré (rouge par défaut), plus sombre vers les
+  bords.
 - Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
-  tuiles posées sur une sphère (deux chiffres pour 10, 11 et 12), avec
-  « a.m. » ou « p.m. » en petit en bas.
-- Couleur des tuiles réglable : clé `tile_color` des réglages (`#RRGGBB`,
-  ivoire `#F3E7D3` par défaut). En bas à droite de la planche, un exemple
-  en doré (`#E2B85A`).
-- L'image est calculée une fois par heure (numpy) puis mise en cache. Celle
-  de l'heure suivante est préparée en tâche de fond à partir de hh:58. Entre
-  deux, l'écran n'a rien à redessiner.
+  tuiles très bombées (deux chiffres pour 10, 11 et 12).
+- En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. ».
+- Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
+  défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut). En bas à
+  droite de la planche, un exemple doré sur bleu nuit.
+- Le fond et la mosaïque sont calculés une fois par heure (numpy) puis mis en
+  cache. L'image de l'heure suivante est préparée en tâche de fond à partir
+  de hh:58. Seule la petite ligne du bas est redessinée chaque minute.
 
-Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`
-(`SPHERE_R` pour l'effet bombé, `GLYPH_HALF_H` pour la taille du chiffre…).
+Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
+`BULGE` règle la force de l'effet bombé, `DIAL_SCALE` la taille du chiffre
+(plus grand = plus petit), `LABEL_Y` la position de la ligne du bas.
 
 ## Réglages (`data/config.json` sur PC, `/var/lib/enceinte/config.json` sur le Pi)
 
 ```json
 { "mode": "auto", "lyrics": true, "brightness": 100, "auto_delay_s": 10,
-  "timezone": "Europe/Paris", "tile_color": "#F3E7D3",
+  "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
   "square": { "size": 600, "x": null, "y": null } }
 ```
 
