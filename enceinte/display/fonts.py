@@ -8,7 +8,7 @@ from .. import ASSETS
 FILES = {
     "bold": "Manrope-Bold.ttf",
     "medium": "Manrope-Medium.ttf",
-    "rounded": "Nunito-ExtraBold.ttf",
+    "rounded": "Nunito-Black.ttf",
 }
 
 _cache: dict[tuple[str, int], pygame.font.Font] = {}

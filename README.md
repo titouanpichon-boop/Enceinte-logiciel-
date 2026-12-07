@@ -39,7 +39,7 @@ python3 -m pytest -q                                 # tests
 - Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
   tuiles très bombées (deux chiffres pour 10, 11 et 12).
 - En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. »
-  (police droite et arrondie Nunito ExtraBold).
+  (police droite et arrondie Nunito Black).
 - Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
   défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut). En bas à
   droite de la planche, un exemple doré sur bleu nuit.
