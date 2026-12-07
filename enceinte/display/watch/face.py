@@ -126,7 +126,7 @@ def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
 def draw_label(surf: pygame.Surface, label: str, size: int,
                color, bg_color=DEFAULT_BG_COLOR) -> None:
     """Ligne discrète en bas du carré (ex. « 10:09 a.m. »)."""
-    font = fonts.get("serif_italic", int(size * 0.060))
+    font = fonts.get("rounded", int(size * 0.054))
     cx, cy = size / 2, size / 2 * (1 + LABEL_Y)
     shade = tuple(int(c * 0.40) for c in parse_color(bg_color, DEFAULT_BG_COLOR))
     shadow = font.render(label, True, shade)

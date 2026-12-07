@@ -38,7 +38,8 @@ python3 -m pytest -q                                 # tests
   bords.
 - Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
   tuiles très bombées (deux chiffres pour 10, 11 et 12).
-- En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. ».
+- En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. »
+  (police droite et arrondie Nunito ExtraBold).
 - Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
   défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut). En bas à
   droite de la planche, un exemple doré sur bleu nuit.
@@ -68,7 +69,7 @@ enceinte/            code Python
   config.py          réglages persistants (JSON, écriture atomique)
   timeutil.py        heure locale, 12 h, a.m./p.m.
   display/           application d'écran (app.py, scènes, mosaïque de l'heure)
-assets/fonts/        polices libres OFL (Manrope, Cormorant Garamond) + licences
+assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
 docs/captures/       captures du carré à chaque étape
 tools/capture.py     rendu sans écran du carré en PNG
@@ -77,6 +78,6 @@ tests/               tests (pytest)
 
 ## Polices
 
-Manrope et Cormorant Garamond, sous licence SIL Open Font License 1.1
+Manrope et Nunito (ligne des minutes, extrémités arrondies), sous licence SIL Open Font License 1.1
 (voir `assets/fonts/OFL-*.txt`). Ce sont des instances statiques tirées des
 polices variables de Google Fonts.
