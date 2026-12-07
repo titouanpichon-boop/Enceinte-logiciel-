@@ -1,0 +1,4 @@
+# PC de développement (sur le Pi, tout vient d'apt : python3-pygame, python3-numpy…)
+pygame>=2.1.2
+numpy>=1.24
+pytest

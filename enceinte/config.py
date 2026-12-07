@@ -1,0 +1,133 @@
+"""Réglages persistants (fichier JSON).
+
+Emplacement : variable ENCEINTE_CONFIG, sinon /var/lib/enceinte/config.json
+si le dossier existe (Pi), sinon ./data/config.json (PC de développement).
+L'écriture est atomique (fichier temporaire puis rename) pour survivre à une
+coupure de courant.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from . import ROOT
+
+MODES = ("clock", "music", "auto")
+
+DEFAULTS: dict = {
+    "mode": "auto",           # clock | music | auto
+    "lyrics": True,           # afficher les paroles si trouvées
+    "brightness": 100,        # 5..100 %
+    "auto_delay_s": 10,       # mode Auto : délai avant de revenir à l'heure
+    "timezone": "Europe/Paris",
+    "square": {               # zone carrée affichée sur l'écran
+        "size": 600,
+        "x": None,            # None = centré horizontalement
+        "y": None,            # None = centré verticalement
+    },
+}
+
+
+def default_path() -> Path:
+    env = os.environ.get("ENCEINTE_CONFIG")
+    if env:
+        return Path(env)
+    system = Path("/var/lib/enceinte")
+    if system.is_dir() and os.access(system, os.W_OK):
+        return system / "config.json"
+    return ROOT / "data" / "config.json"
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if key not in out:
+            continue  # clé inconnue : ignorée
+        if isinstance(out[key], dict) and isinstance(value, dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def validate(cfg: dict) -> dict:
+    """Ramène chaque valeur dans un domaine valide (jamais d'exception)."""
+    cfg = _merge(DEFAULTS, cfg)
+    if cfg["mode"] not in MODES:
+        cfg["mode"] = DEFAULTS["mode"]
+    cfg["lyrics"] = bool(cfg["lyrics"])
+    try:
+        cfg["brightness"] = max(5, min(100, int(cfg["brightness"])))
+    except (TypeError, ValueError):
+        cfg["brightness"] = DEFAULTS["brightness"]
+    try:
+        cfg["auto_delay_s"] = max(0, min(600, int(cfg["auto_delay_s"])))
+    except (TypeError, ValueError):
+        cfg["auto_delay_s"] = DEFAULTS["auto_delay_s"]
+    sq = cfg["square"]
+    try:
+        sq["size"] = max(100, min(2000, int(sq["size"])))
+    except (TypeError, ValueError):
+        sq["size"] = DEFAULTS["square"]["size"]
+    for k in ("x", "y"):
+        if sq[k] is not None:
+            try:
+                sq[k] = int(sq[k])
+            except (TypeError, ValueError):
+                sq[k] = None
+    return cfg
+
+
+class Config:
+    def __init__(self, path: Path | None = None):
+        self.path = Path(path) if path else default_path()
+        self.data = self._load()
+
+    def _load(self) -> dict:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                raw = json.load(f)
+            if not isinstance(raw, dict):
+                raw = {}
+        except (OSError, ValueError):
+            raw = {}
+        return validate(raw)
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def update(self, **changes) -> dict:
+        """Applique des changements, valide, enregistre. Renvoie les données."""
+        self.data = validate(_merge(self.data, changes))
+        self.save()
+        return self.data
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".config-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+
+def square_rect(cfg: dict, screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
+    """Position (x, y, w, h) du carré sur l'écran."""
+    sq = cfg["square"]
+    size = min(sq["size"], screen_w, screen_h)
+    x = sq["x"] if sq["x"] is not None else (screen_w - size) // 2
+    y = sq["y"] if sq["y"] is not None else (screen_h - size) // 2
+    x = max(0, min(screen_w - size, x))
+    y = max(0, min(screen_h - size, y))
+    return x, y, size, size
