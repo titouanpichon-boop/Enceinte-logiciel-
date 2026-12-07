@@ -82,7 +82,8 @@ Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
   en cours en blanc gras, lignes suivantes plus petites et estompées. Au
   changement de ligne, la nouvelle ligne grandit et s'éclaire pendant que la
   liste défile en douceur.
-- **En pause** : petite mention « EN PAUSE ».
+- **En pause** : tout l'écran musique se floute en douceur (et s'assombrit
+  légèrement) ; il redevient net à la reprise. Le titre arrête de défiler.
 - **Changement de morceau** et **changement de mode** : fondu enchaîné.
 - **Aucune lecture** (mode Musique sans morceau) : écran sobre.
 

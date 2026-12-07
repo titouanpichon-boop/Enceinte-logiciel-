@@ -23,6 +23,8 @@ WHITE = (255, 255, 255)
 LEAD_MS = 150             # anticipe légèrement le changement de ligne
 MARQUEE_SPEED = 0.07      # fraction de la largeur du carré par seconde
 MARQUEE_PAUSE_S = 2.5
+PAUSE_BLUR_S = 0.45       # durée du passage net ↔ flou (pause / reprise)
+PAUSE_BLUR_DIV = 12       # force du flou de pause (réduction ÷ 12 puis agrandissement)
 EMPTY_LINE = "• • •"      # ligne instrumentale
 
 
@@ -35,6 +37,7 @@ class MusicScene(Scene):
         self._layout = None
         self._dirty = True
         self._paused = None
+        self._blur = 0.0          # 0 = net, 1 = flou complet (pause)
 
     # -- données -------------------------------------------------------------
     def set_media(self, snap, lyrics_enabled: bool = True) -> None:
@@ -52,9 +55,7 @@ class MusicScene(Scene):
             self._build(st.track, snap.cover, snap.lyrics if show_lyrics else None)
             self.wants_fade = not first
             self._dirty = True
-        if st.playing == bool(self._paused):
-            self._paused = not st.playing
-            self._dirty = True
+        self._paused = not st.playing
 
     # -- construction (une fois par morceau / changement de mise en page) ----
     def _build(self, track, cover_bytes, lyrics) -> None:
@@ -64,9 +65,6 @@ class MusicScene(Scene):
             img = art.generated_cover(track.title, track.artist, 400)
         self.bg = art.blurred_background(img, S)
         self.lyrics = lyrics
-        self._pause_surf = text.render_block(
-            fonts.get("bold", int(S * 0.026)), ["EN PAUSE"], (255, 255, 255))
-        self._pause_surf.set_alpha(140)
         if lyrics:
             self._build_lyrics_layout(track, img)
         else:
@@ -99,7 +97,6 @@ class MusicScene(Scene):
         self.artist = afont.render(text.ellipsize(afont, track.artist, self.text_w), True, WHITE)
         self.artist.set_alpha(165)
         self.artist_y = self.title_y + self.title.get_height() + int(S * 0.004)
-        self.pause_y = self.artist_y + self.artist.get_height() + int(S * 0.012)
 
     def _build_lyrics_layout(self, track, img) -> None:
         S = self.size
@@ -134,7 +131,6 @@ class MusicScene(Scene):
             y += gap
             self.side.append((s, (x0, y)))
             y += s.get_height()
-        self.pause_pos = (x0, y + int(S * 0.016))
 
         # zone des paroles
         self.ly0 = M + cs + int(S * 0.055)
@@ -171,8 +167,15 @@ class MusicScene(Scene):
             return False
         dirty, self._dirty = self._dirty, False
         dt = min(dt, 0.1)
-        if self._layout == "cover" and self.marquee:
-            self._mt += dt
+        # flou de pause : apparaît et disparaît en douceur
+        target = 1.0 if self._paused else 0.0
+        if self._blur != target:
+            step = dt / PAUSE_BLUR_S
+            self._blur = min(target, self._blur + step) if target > self._blur \
+                else max(target, self._blur - step)
+            dirty = True
+        if self._layout == "cover" and self.marquee and not self._paused:
+            self._mt += dt   # le titre s'arrête de défiler en pause
             dirty = True
         if self._layout == "lyrics":
             pos = self.snap.state.position_at() + LEAD_MS
@@ -216,9 +219,23 @@ class MusicScene(Scene):
         else:
             for s, p in self.side:
                 surf.blit(s, p)
-            if self._paused:
-                surf.blit(self._pause_surf, self.pause_pos)
             self._draw_lyrics(surf)
+        if self._blur > 0:
+            self._apply_pause_blur(surf)
+
+    def _apply_pause_blur(self, surf: pygame.Surface) -> None:
+        """Pause : tout l'écran musique se floute (et s'assombrit un peu)."""
+        S = self.size
+        small = pygame.transform.smoothscale(surf, (max(1, S // PAUSE_BLUR_DIV),) * 2)
+        n = small.get_width()
+        while n * 2 < S:
+            n *= 2
+            small = pygame.transform.smoothscale(small, (n, n))
+        blurred = pygame.transform.smoothscale(small, (S, S))
+        blurred.fill((215, 215, 215), special_flags=pygame.BLEND_MULT)
+        ease = self._blur * self._blur * (3 - 2 * self._blur)
+        blurred.set_alpha(int(255 * ease))
+        surf.blit(blurred, (0, 0))
 
     def _draw_cover_texts(self, surf) -> None:
         S = self.size
@@ -240,8 +257,6 @@ class MusicScene(Scene):
         else:
             surf.blit(self.title, ((S - self.title.get_width()) // 2, self.title_y))
         surf.blit(self.artist, ((S - self.artist.get_width()) // 2, self.artist_y))
-        if self._paused:
-            surf.blit(self._pause_surf, ((S - self._pause_surf.get_width()) // 2, self.pause_y))
 
     def _mmask_right(self):
         if not hasattr(self, "_mmask_r"):

@@ -96,3 +96,27 @@ def test_idle_scene():
     s = IdleScene(300)
     assert s.update(None, 0) is True
     assert s.update(None, 0) is False
+
+
+def test_pause_blurs_screen_progressively():
+    import numpy as np
+    from enceinte.display.scenes.music import MusicScene
+    from enceinte.media.model import PAUSED
+
+    s = MusicScene(300)
+    playing = snap_for(0, 33_000)
+    s.set_media(playing)
+    sharp = pygame.surfarray.array3d(render(s, 90)).astype(int)
+    paused = MediaSnapshot(dataclasses.replace(playing.state, status=PAUSED), playing.cover,
+                           True, playing.lyrics, True, 1)
+    s.set_media(paused)
+    assert s.update(None, 1 / 30) is True            # transition en cours
+    blurred = pygame.surfarray.array3d(render(s, 30)).astype(int)
+    assert s.update(None, 1 / 30) is False           # flou posé : plus de redessin
+    # le flou lisse l'image : beaucoup moins de contraste entre pixels voisins
+    def detail(a):
+        return np.abs(np.diff(a, axis=0)).mean()
+    assert detail(blurred) < 0.5 * detail(sharp)
+    s.set_media(playing)                             # reprise : redevient net
+    again = pygame.surfarray.array3d(render(s, 30)).astype(int)
+    assert detail(again) > 0.9 * detail(sharp)
