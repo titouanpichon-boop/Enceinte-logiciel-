@@ -1,0 +1,12 @@
+[Unit]
+Description=Enceinte - lecture du flux Bluetooth vers le DAC I2S
+After=enceinte-bluealsa.service sound.target
+Requires=enceinte-bluealsa.service
+
+[Service]
+ExecStart=@APLAY@ --single-audio --pcm=default
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=bluetooth.target

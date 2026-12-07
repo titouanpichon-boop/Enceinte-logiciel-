@@ -30,6 +30,7 @@ from ..control import socket_path  # noqa: E402
 from ..media.model import NullPlayer  # noqa: E402
 from ..media.service import MediaService  # noqa: E402
 from . import fonts  # noqa: E402
+from .backlight import Backlight  # noqa: E402
 from .control_server import ControlServer  # noqa: E402
 from .fader import Fader  # noqa: E402
 from .scenes.clock import ClockScene  # noqa: E402
@@ -38,6 +39,7 @@ from .scenes.music import MusicScene  # noqa: E402
 
 FPS = 30
 TOAST_S = 1.6
+TAP_DEBOUNCE_S = 0.5
 SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
 REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color"}
 
@@ -142,9 +144,14 @@ class DisplayApp:
         self.toast: tuple[pygame.Surface, float] | None = None
         self.running = True
         self._save_at: float | None = None
+        self._last_tap = 0.0
         self._cover_id: tuple[int, str] = (0, "")
         self.control = ControlServer(args.socket or socket_path())
         self.control.start()
+        # rétroéclairage matériel s'il existe (jamais en simulation)
+        self.backlight = Backlight() if not args.dev else None
+        self._hw_brightness = None
+        self._apply_backlight()
 
     # -- commandes (appui écran, clavier ; télécommande à l'étape 3) --------
     def set_mode(self, mode: str) -> None:
@@ -166,8 +173,21 @@ class DisplayApp:
             self.show_toast(modes.LABELS[after["mode"]])
         if (after["tile_color"], after["bg_color"]) != (before["tile_color"], before["bg_color"]):
             self.scenes[modes.CLOCK].set_colors(after["tile_color"], after["bg_color"])
-        if after["brightness"] != before["brightness"] and self.current is not None:
+        if after["brightness"] != before["brightness"]:
+            self._apply_backlight()
             self._force = True
+
+    def _apply_backlight(self) -> None:
+        b = self.cfg["brightness"]
+        if self.backlight and self.backlight.available and b != self._hw_brightness:
+            if self.backlight.set(b):
+                self._hw_brightness = b
+            else:
+                self.backlight = None   # pas les droits : repli logiciel
+
+    @property
+    def software_dim(self) -> bool:
+        return not (self.backlight and self.backlight.available)
 
     def state(self, snap) -> dict:
         cfg = self.cfg.data
@@ -204,7 +224,14 @@ class DisplayApp:
             if ev.type == pygame.QUIT:
                 self.running = False
             elif ev.type in (pygame.MOUSEBUTTONDOWN, pygame.FINGERDOWN):
-                self.set_mode(modes.next_mode(self.cfg["mode"]))
+                # un toucher produit aussi un clic simulé (ev.touch) : un seul compte,
+                # et un délai évite les doubles appuis
+                if ev.type == pygame.MOUSEBUTTONDOWN and getattr(ev, "touch", False):
+                    continue
+                now = time.monotonic()
+                if now - self._last_tap >= TAP_DEBOUNCE_S:
+                    self._last_tap = now
+                    self.set_mode(modes.next_mode(self.cfg["mode"]))
             elif ev.type == pygame.KEYDOWN:
                 k = ev.key
                 if k in (pygame.K_ESCAPE, pygame.K_q):
@@ -216,9 +243,11 @@ class DisplayApp:
                     self.show_toast("Paroles " + ("oui" if self.cfg["lyrics"] else "non"))
                 elif k in (pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
                     self.cfg.update(brightness=self.cfg["brightness"] + 10)
+                    self._apply_backlight()
                     self.show_toast(f"Luminosité {self.cfg['brightness']} %")
                 elif k in (pygame.K_MINUS, pygame.K_KP_MINUS):
                     self.cfg.update(brightness=self.cfg["brightness"] - 10)
+                    self._apply_backlight()
                     self.show_toast(f"Luminosité {self.cfg['brightness']} %")
                 elif hasattr(self.player, "toggle"):
                     if k == pygame.K_SPACE:
@@ -284,7 +313,7 @@ class DisplayApp:
             pill.set_alpha(int(255 * min(1.0, (TOAST_S - age) / 0.3)))
             self.square.blit(pill, pill.get_rect(midtop=(self.size // 2, int(self.size * 0.04))))
         b = self.cfg["brightness"]
-        if b < 100:   # assombrissement logiciel (rétroéclairage : étape 4)
+        if b < 100 and self.software_dim:   # pas de rétroéclairage pilotable
             self.dim.set_alpha(int(255 * (1 - b / 100)))
             self.square.blit(self.dim, (0, 0))
         self.screen.blit(self.square, (self.sx, self.sy))

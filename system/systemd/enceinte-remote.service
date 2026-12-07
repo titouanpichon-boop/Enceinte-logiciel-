@@ -1,0 +1,29 @@
+[Unit]
+Description=Enceinte - télécommande web (http://enceinte.local)
+After=network.target enceinte-display.service
+
+[Service]
+User=enceinte
+Group=enceinte
+WorkingDirectory=/opt/enceinte
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ENCEINTE_CONFIG=/var/lib/enceinte/config.json
+Environment=ENCEINTE_SOCKET=/run/enceinte/ctl.sock
+StateDirectory=enceinte
+RuntimeDirectory=enceinte
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -m enceinte.remote --port 80
+# port 80 sans être root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+Restart=always
+RestartSec=2
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

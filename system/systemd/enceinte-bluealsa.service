@@ -1,0 +1,13 @@
+[Unit]
+Description=Enceinte - BlueALSA (réception audio Bluetooth A2DP)
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=dbus
+BusName=org.bluealsa
+ExecStart=@BLUEALSA@ -p a2dp-sink
+Restart=on-failure
+
+[Install]
+WantedBy=bluetooth.target

@@ -47,3 +47,26 @@ def test_mode_is_persisted(tmp_path):
     app2 = DisplayApp(parse_args(["--dev", "--config", str(cfg), "--socket", sock]))
     assert app2.cfg["mode"] == "music"
     app2.close()
+
+
+def test_touch_counts_once(tmp_path):
+    import pygame
+    app = DisplayApp(parse_args(["--dev", "--config", str(tmp_path / "c.json"),
+                                 "--socket", str(tmp_path / "s.sock")]))
+    try:
+        app.cfg.update(mode="clock")
+        # un toucher : FINGERDOWN + clic simulé (touch=True)
+        pygame.event.post(pygame.event.Event(pygame.FINGERDOWN, x=0.5, y=0.5, touch_id=1, finger_id=0))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(500, 300), button=1, touch=True))
+        app.handle_events()
+        assert app.cfg["mode"] == "music"
+        # un second appui trop rapproché est ignoré
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(500, 300), button=1, touch=False))
+        app.handle_events()
+        assert app.cfg["mode"] == "music"
+        app._last_tap -= 1
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(500, 300), button=1, touch=False))
+        app.handle_events()
+        assert app.cfg["mode"] == "auto"
+    finally:
+        app.close()

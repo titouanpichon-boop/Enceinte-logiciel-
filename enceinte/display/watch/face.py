@@ -72,13 +72,43 @@ def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
     return build_mosaic(size, pixelfont.text_bitmap(text), tile_color, bg_color, ss)
 
 
+BAND = 50   # lignes de sortie calculées à la fois : borne la mémoire (Pi Zero, 512 Mo)
+
+
 def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
                  bg_color=DEFAULT_BG_COLOR, ss: int = 2, dial_scale: float = DIAL_SCALE,
                  tile_aspect: float = TILE_ASPECT) -> pygame.Surface:
-    """Fond + mosaïque bombée d'un motif booléen quelconque [ligne, colonne]."""
+    """Fond + mosaïque bombée d'un motif booléen quelconque [ligne, colonne].
+
+    Calcul par bandes horizontales : quelques Mo au lieu de ~250 Mo d'un coup.
+    """
     n = size * ss
     c = ((np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0)
-    x, y = np.meshgrid(c, c)              # carré normalisé, -1..1
+
+    # Grille du chiffre, centrée sur les tuiles réellement allumées
+    rows, cols = bmp.shape
+    r0, r1, c0, c1 = _lit_bbox(bmp)
+    cell_h = 2 * GLYPH_HALF_H / rows
+    cell_w = cell_h * tile_aspect
+    if (c1 - c0) * cell_w > MAX_W:
+        cell_w = MAX_W / (c1 - c0)
+        cell_h = cell_w / tile_aspect
+    grid = (cell_w, cell_h, (c0 + c1) / 2, (r0 + r1) / 2)
+    bg = np.array(parse_color(bg_color, DEFAULT_BG_COLOR), dtype=np.float32)
+    base = np.array(parse_color(tile_color), dtype=np.float32)
+
+    out = np.empty((size, size, 3), dtype=np.float32)
+    for a in range(0, size, BAND):
+        b = min(size, a + BAND)
+        x, y = np.meshgrid(c, c[a * ss:b * ss])
+        band = _mosaic_band(x, y, bmp, grid, bg, base, dial_scale)
+        out[a:b] = band.reshape(b - a, ss, size, ss, 3).mean(axis=(1, 3))  # anticrénelage
+    return _to_surface(out)
+
+
+def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
+    rows, cols = bmp.shape
+    cell_w, cell_h, cx, cy = grid
     u, v = x * dial_scale, y * dial_scale  # unités « cadran »
 
     # Projection sphérique : le chiffre est posé sur une sphère vue de face.
@@ -91,16 +121,8 @@ def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
     su, sv = u * k, v * k
     nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
 
-    # Grille du chiffre, centrée sur les tuiles réellement allumées
-    rows, cols = bmp.shape
-    r0, r1, c0, c1 = _lit_bbox(bmp)
-    cell_h = 2 * GLYPH_HALF_H / rows
-    cell_w = cell_h * tile_aspect
-    if (c1 - c0) * cell_w > MAX_W:
-        cell_w = MAX_W / (c1 - c0)
-        cell_h = cell_w / tile_aspect
-    gx = su / cell_w + (c0 + c1) / 2
-    gy = sv / cell_h + (r0 + r1) / 2
+    gx = su / cell_w + cx
+    gy = sv / cell_h + cy
     ci = np.floor(gx).astype(np.int32)
     cj = np.floor(gy).astype(np.int32)
     fx, fy = gx - ci, gy - cj
@@ -113,20 +135,14 @@ def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
     # Fond : léger halo au centre, plus sombre vers les bords et les coins
     r = np.sqrt(x * x + y * y)
     bg_shade = 1.06 - 0.42 * _smoothstep(0.15, 1.45, r) - 0.04 * y
-    bg = np.array(parse_color(bg_color, DEFAULT_BG_COLOR), dtype=np.float32)
     img = bg[None, None, :] * bg_shade[..., None]
 
     # Tuiles : éclairage sphérique, reflet spéculaire, biseau haut/bas
-    base = np.array(parse_color(tile_color), dtype=np.float32)
     lam = 0.42 + 0.58 * nz ** 1.2
     bevel = 0.10 * (0.5 - fy) + 0.04 * (0.5 - fx)
     spec = 0.22 * np.exp(-((u + 0.38) ** 2 + (v + 0.45) ** 2) / 0.18)
     tile_rgb = base[None, None, :] * (lam + bevel)[..., None] + 255.0 * spec[..., None]
-    img = np.where(tile[..., None], tile_rgb, img)
-
-    # Réduction ss× (moyenne) → anticrénelage
-    img = img.reshape(size, ss, size, ss, 3).mean(axis=(1, 3))
-    return _to_surface(img)
+    return np.where(tile[..., None], tile_rgb, img)
 
 
 def draw_label(surf: pygame.Surface, label: str, size: int,

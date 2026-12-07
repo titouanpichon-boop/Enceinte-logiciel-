@@ -1,0 +1,32 @@
+[Unit]
+Description=Enceinte - application de l'écran
+After=dbus.service bluetooth.service systemd-user-sessions.service
+Wants=bluetooth.service
+# l'écran remplace la console de connexion sur tty1
+Conflicts=getty@tty1.service
+
+[Service]
+User=enceinte
+Group=enceinte
+SupplementaryGroups=video render input audio bluetooth
+WorkingDirectory=/opt/enceinte
+Environment=SDL_VIDEODRIVER=kmsdrm
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ENCEINTE_CONFIG=/var/lib/enceinte/config.json
+Environment=ENCEINTE_CACHE=/var/cache/enceinte
+Environment=ENCEINTE_SOCKET=/run/enceinte/ctl.sock
+StateDirectory=enceinte
+CacheDirectory=enceinte
+RuntimeDirectory=enceinte
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -m enceinte.display
+Restart=always
+RestartSec=1
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

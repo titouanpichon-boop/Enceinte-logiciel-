@@ -88,3 +88,17 @@ def test_parse_color():
     assert parse_color("#ff8000") == (255, 128, 0)
     assert parse_color("00FF00") == (0, 255, 0)
     assert parse_color("pas une couleur") == parse_color("#F3E7D3")
+
+
+def test_mosaic_memory_is_bounded():
+    """Le Pi Zero 2 W n'a que 512 Mo : le cadran est calculé par bandes."""
+    import tracemalloc
+
+    from enceinte.display.watch.face import build_mosaic
+    from enceinte.display.watch.pixelfont import text_bitmap
+
+    tracemalloc.start()
+    build_mosaic(600, text_bitmap("10"))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert peak < 40 * 1024 * 1024

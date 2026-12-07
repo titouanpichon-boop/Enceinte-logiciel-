@@ -4,9 +4,9 @@ Application plein écran (Python 3 + pygame, SDL2 en KMS/DRM, sans serveur X)
 pour l'écran 7" de l'enceinte Bluetooth DIY (Raspberry Pi Zero 2 W), et
 télécommande installable sur le téléphone (PWA).
 
-> Le projet avance par étapes. Le README complet (installation sur le Pi,
-> appairage, installation de la télécommande sur iPhone et Android,
-> dépannage) arrive avec l'étape 4.
+Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
+[appairage](#3-appairer-le-téléphone) · [télécommande](#la-télécommande) ·
+[dépannage](#dépannage) · [essayer sur PC](#essayer-sur-pc)
 
 ## Avancement
 
@@ -15,7 +15,145 @@ télécommande installable sur le téléphone (PWA).
 | 1 | Écran de l'heure en simulation | ✅ |
 | 2 | Écran musique (avec et sans paroles), modes, faux lecteur | ✅ |
 | 3 | Télécommande PWA + API REST | ✅ |
-| 4 | Bluetooth, I2S, systemd, script d'installation sur le Pi | à faire |
+| 4 | Bluetooth, I2S, systemd, script d'installation sur le Pi | ✅ (à valider sur le Pi) |
+
+## Installation sur le Raspberry Pi
+
+Matériel visé : Raspberry Pi Zero 2 W, écran Waveshare 7" HDMI 1024×600
+tactile (HDMI + USB pour le tactile), DAC I2S, ampli WONDOM JAB4.
+
+### 1. Préparer la carte SD
+
+Avec **Raspberry Pi Imager** sur l'ordinateur :
+
+1. Appareil : *Raspberry Pi Zero 2 W*. Système : **Raspberry Pi OS Lite
+   (64-bit)** (rubrique *Raspberry Pi OS (other)*).
+2. Bouton **Modifier les réglages** :
+   - nom d'hôte : `enceinte` ;
+   - un nom d'utilisateur et un mot de passe ;
+   - le Wi-Fi de la maison (nom et mot de passe, pays FR) ;
+   - fuseau horaire Europe/Paris ;
+   - onglet *Services* : **activer SSH** (mot de passe).
+3. Écrire la carte, la mettre dans le Pi, brancher. Le premier démarrage
+   prend 2 à 3 minutes.
+
+### 2. Installer le logiciel
+
+Depuis l'ordinateur (même Wi-Fi), se connecter au Pi :
+
+```bash
+ssh votre-utilisateur@enceinte.local
+```
+
+Puis, sur le Pi :
+
+```bash
+sudo apt update && sudo apt install -y git
+git clone https://github.com/titouanpichon-boop/Enceinte-logiciel-.git
+cd Enceinte-logiciel-
+sudo ./system/install.sh --dac hifiberry-dac
+sudo reboot
+```
+
+L'installation prend une dizaine de minutes (téléchargement des paquets).
+
+**Choisir `--dac`** selon la puce du DAC (écrite sur la carte) :
+
+| DAC | Option |
+|---|---|
+| PCM5102A / PCM5100 (cartes « I2S DAC » génériques, HiFiBerry DAC) | `--dac hifiberry-dac` (défaut) |
+| PCM5122 (HiFiBerry DAC+, cartes « DAC Pro ») | `--dac hifiberry-dacplus` |
+| IQaudio DAC+ / DAC Pro | `--dac iqaudio-dacplus` |
+| MAX98357A (ampli I2S intégré) | `--dac max98357a` |
+| ne rien changer | `--dac none` |
+
+Autres options : `--name "Ferrofluid One"` (nom Bluetooth),
+`--hostname enceinte` (adresse `enceinte.local`), `--video none` (laisser
+l'écran annoncer sa résolution), `--no-apt` (mise à jour rapide sans
+paquets).
+
+Au redémarrage : écran noir sans texte de démarrage, puis l'heure.
+
+### 3. Appairer le téléphone
+
+Sur l'iPhone : **Réglages → Bluetooth → Ferrofluid One**. Aucun code à
+saisir. L'enceinte reste visible en permanence et le téléphone se reconnecte
+ensuite tout seul. Lancer une musique : en mode Auto, l'écran passe sur le
+morceau (titre, artiste, pochette et paroles trouvées en ligne).
+
+La pochette et les paroles demandent que le Pi ait internet (Wi-Fi). Elles
+sont gardées en cache : un morceau déjà écouté s'affiche aussi hors ligne.
+
+### 4. Installer la télécommande
+
+Le téléphone doit être **sur le même Wi-Fi que l'enceinte** (pas en 4G/5G).
+Ouvrir **http://enceinte.local** dans Safari, puis Partager → Sur l'écran
+d'accueil (détails dans [la télécommande](#installer-la-télécommande-comme-une-appli)).
+
+### Mettre à jour
+
+```bash
+cd Enceinte-logiciel- && git pull && sudo ./system/install.sh --no-apt --dac hifiberry-dac
+```
+
+Les réglages (`/var/lib/enceinte/config.json`) sont conservés.
+
+### Ce que fait `install.sh`
+
+- installe les paquets (pygame, numpy, Flask, waitress, dbus, BlueZ,
+  BlueALSA, Avahi) et copie le logiciel dans `/opt/enceinte` ;
+- crée l'utilisateur système `enceinte` (les services ne tournent pas en root,
+  sauf BlueALSA) ;
+- `config.txt` : audio interne et HDMI coupés, overlay du DAC, pas d'écran
+  arc-en-ciel (bloc `# >>> enceinte`, original gardé en
+  `config.txt.orig-enceinte`) ;
+- `cmdline.txt` : démarrage silencieux (pas de logo, de texte ni de
+  curseur), écran forcé en 1024×600 ;
+- Bluetooth : nom, classe « haut-parleur », visible et appairable en
+  permanence, appairage sans code (`/etc/bluetooth/main.conf`, original en
+  `main.conf.orig`) ;
+- audio : `/etc/asound.conf` (sortie par défaut = DAC) ;
+- nom réseau `enceinte.local`, fuseau Europe/Paris, Wi-Fi sans économie
+  d'énergie ;
+- services systemd :
+
+| Service | Rôle |
+|---|---|
+| `enceinte-display` | application d'écran (KMS/DRM, tty1) |
+| `enceinte-remote` | télécommande sur le port 80 |
+| `enceinte-bt-agent` | appairage automatique, enceinte toujours visible |
+| `enceinte-bluealsa` | réception audio Bluetooth A2DP |
+| `enceinte-aplay` | envoi du son vers le DAC I2S |
+
+Ils redémarrent seuls en cas d'erreur.
+
+### Dépannage
+
+Commencer par le diagnostic, et l'envoyer en cas de question :
+
+```bash
+cd Enceinte-logiciel- && sudo ./system/diag.sh > diag.txt
+python3 tools/bench.py        # temps de calcul et mémoire de l'écran
+```
+
+| Symptôme | Piste |
+|---|---|
+| `enceinte.local` ne répond pas, page noire | le téléphone doit être sur le **Wi-Fi** de la maison, pas en 5G. Sinon essayer l'adresse IP du Pi (`hostname -I`). |
+| Écran noir ou image décalée | relancer `install.sh --video none` ; voir la partie *Écran* du diagnostic (connecteur `connected` ?). |
+| Pas de son | `aplay -l` doit montrer la carte du DAC ; sinon mauvais `--dac`. Test : `speaker-test -c2 -twav`. |
+| Son haché | rapprocher le téléphone ; le Pi Zero 2 W partage une seule antenne entre Wi-Fi et Bluetooth. |
+| L'iPhone ne voit pas l'enceinte | `systemctl status enceinte-bt-agent` ; « Oublier cet appareil » puis réappairer. |
+| Pas de titre à l'écran | l'iPhone envoie les infos par AVRCP : vérifier que la musique joue bien sur « Ferrofluid One ». |
+| Heure fausse juste après le démarrage | le Pi n'a pas d'horloge sauvegardée : l'heure se règle dès que le Wi-Fi est connecté. |
+| Journaux | `journalctl -u enceinte-display -f` (idem pour les autres services). |
+
+### Sécurité
+
+- L'enceinte est **toujours visible et accepte tout appairage sans code**,
+  comme une enceinte du commerce : un voisin à portée peut s'y connecter.
+  Seuls les profils audio sont acceptés.
+- La télécommande n'a pas de mot de passe : toute personne sur le même Wi-Fi
+  peut changer l'affichage (rien d'autre).
 
 ## Essayer sur PC
 
@@ -92,8 +230,8 @@ Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
 
 | Donnée | Ordre de recherche | Cache |
 |---|---|---|
-| Titre, artiste, album, durée, état, position | BlueZ `org.bluez.MediaPlayer1` (étape 4) | — |
-| Pochette | téléphone (AVRCP, étape 4) → iTunes Search API → dégradé généré à partir du titre | `cache/covers` |
+| Titre, artiste, album, durée, état, position | BlueZ `org.bluez.MediaPlayer1` | — |
+| Pochette | iTunes Search API (l'iPhone n'envoie pas la pochette en Bluetooth) → dégradé généré à partir du titre | `cache/covers` |
 | Paroles synchronisées | LRCLIB `/api/get` puis `/api/search` (durée vérifiée à ±5 s) | `cache/lyrics` |
 
 Sans Internet, tout fonctionne : pochette générée et pas de paroles. Un
@@ -195,7 +333,8 @@ enceinte/            code Python
   config.py          réglages persistants (JSON, écriture atomique)
   timeutil.py        heure locale, 12 h, a.m./p.m.
   modes.py           choix de la scène selon le mode (Heure, Musique, Auto)
-  media/             métadonnées (faux lecteur ; BlueZ à l'étape 4), pochettes, paroles
+  media/             métadonnées (BlueZ, faux lecteur), pochettes, paroles
+  bt_agent.py        agent Bluetooth (appairage automatique)
   control.py         canal de commande télécommande → écran (socket Unix)
   display/           application d'écran (app.py, scènes heure/musique/aucune lecture)
   remote/            télécommande : server.py (API + PWA), static/ (HTML, CSS, JS, icônes)
@@ -205,6 +344,8 @@ docs/captures/       captures du carré à chaque étape
 tools/capture.py     rendu sans écran du carré en PNG
 tools/animate.py     GIF du défilement des paroles
 tools/make_icons.py  icônes de la télécommande (mosaïque bombée)
+tools/bench.py       mesures de performance (à lancer sur le Pi)
+system/              install.sh, diag.sh, services systemd, configs BlueZ/ALSA
 tests/               tests (pytest)
 ```
 
