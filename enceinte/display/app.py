@@ -2,10 +2,11 @@
 
 Sur le Pi : SDL_VIDEODRIVER=kmsdrm (posé par le service systemd), pas de
 serveur X, curseur masqué. Sur PC : `python3 -m enceinte.display --dev`
-ouvre une fenêtre 1024 × 600.
+ouvre une fenêtre 1024 × 600 avec le faux lecteur.
 
-Étape 1 : seule la scène Heure existe. Les scènes Musique, le mode Auto,
-les fondus et la télécommande arrivent aux étapes suivantes.
+Touches de développement : Espace lecture/pause · N morceau suivant ·
+S arrêt · M mode suivant · L paroles oui/non · +/- luminosité · Échap/Q quitter.
+Appui (tactile ou clic) sur l'écran : mode suivant.
 """
 from __future__ import annotations
 
@@ -18,21 +19,32 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
 
-from .. import timeutil  # noqa: E402
-from ..config import Config, square_rect  # noqa: E402
+from .. import modes, timeutil  # noqa: E402
+from ..config import Config, cache_dir, square_rect  # noqa: E402
+from ..media.model import NullPlayer  # noqa: E402
+from ..media.service import MediaService  # noqa: E402
+from . import fonts  # noqa: E402
+from .fader import Fader  # noqa: E402
 from .scenes.clock import ClockScene  # noqa: E402
+from .scenes.idle import IdleScene  # noqa: E402
+from .scenes.music import MusicScene  # noqa: E402
 
 FPS = 30
+TOAST_S = 1.6
 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Écran de l'enceinte")
-    p.add_argument("--dev", action="store_true", help="fenêtre 1024×600 sur PC")
+    p.add_argument("--dev", action="store_true", help="fenêtre 1024×600 et faux lecteur")
     p.add_argument("--size", default="1024x600", help="taille de la fenêtre en --dev")
+    p.add_argument("--player", choices=["fake", "bluez", "none"], default=None,
+                   help="source des métadonnées (défaut : fake en --dev, bluez sinon)")
+    p.add_argument("--online", action="store_true",
+                   help="avec le faux lecteur : pochettes et paroles en ligne")
     p.add_argument("--time", default=None, help="heure simulée HH:MM (dev)")
     p.add_argument("--speed", type=float, default=1.0, help="accélère le temps simulé (dev)")
     p.add_argument("--config", default=None, help="chemin du fichier de réglages")
-    p.add_argument("--debug", action="store_true", help="affiche i/s et temps de rendu")
+    p.add_argument("--debug", action="store_true", help="affiche le temps de rendu")
     return p.parse_args(argv)
 
 
@@ -57,6 +69,32 @@ class SimClock:
         return self.start + timedelta(seconds=(time.monotonic() - self.t0) * self.speed)
 
 
+def make_media(args, kind: str) -> tuple[object, MediaService]:
+    from ..media.covers import ItunesCovers
+    from ..media.lyrics import LrclibClient
+
+    cache = cache_dir()
+    online_lyrics = LrclibClient(cache / "lyrics")
+    online_covers = ItunesCovers(cache / "covers")
+    if kind == "fake":
+        from ..media.fake_player import FakeLyrics, FakePlayer
+
+        player = FakePlayer()
+        if args.online:
+            return player, MediaService(player, online_lyrics, online_covers)
+        return player, MediaService(player, FakeLyrics(), None)
+    if kind == "bluez":
+        try:
+            from ..media.bluez import BluezPlayer  # étape 4
+            player = BluezPlayer()
+        except Exception as e:  # pas encore disponible / pas de D-Bus
+            print(f"BlueZ indisponible ({e}) : aucune source de lecture", flush=True)
+            player = NullPlayer()
+    else:
+        player = NullPlayer()
+    return player, MediaService(player, online_lyrics, online_covers)
+
+
 def open_screen(dev: bool, size: str) -> pygame.Surface:
     pygame.display.init()
     pygame.font.init()
@@ -69,48 +107,142 @@ def open_screen(dev: bool, size: str) -> pygame.Surface:
     return screen
 
 
-def main(argv=None) -> None:
-    args = parse_args(argv)
-    cfg = Config(args.config)
-    screen = open_screen(args.dev, args.size)
-    sw, sh = screen.get_size()
-    sx, sy, size, _ = square_rect(cfg.data, sw, sh)
-    square = pygame.Surface((size, size))
-    dim = pygame.Surface((size, size))
-    dim.fill((0, 0, 0))
+class DisplayApp:
+    def __init__(self, args):
+        self.args = args
+        self.cfg = Config(args.config)
+        self.screen = open_screen(args.dev, args.size)
+        sw, sh = self.screen.get_size()
+        self.sx, self.sy, self.size, _ = square_rect(self.cfg.data, sw, sh)
+        S = self.size
+        self.square = pygame.Surface((S, S))
+        self.dim = pygame.Surface((S, S))
+        self.clock_src = SimClock(self.cfg["timezone"], args.time, args.speed)
+        kind = args.player or ("fake" if args.dev else "bluez")
+        self.player, self.media = make_media(args, kind)
+        self.ctrl = modes.ModeController(self.cfg["auto_delay_s"])
+        self.scenes = {
+            modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"]),
+            modes.MUSIC: MusicScene(S),
+            modes.IDLE: IdleScene(S),
+        }
+        self.scenes[modes.CLOCK].prepare(self.clock_src.now().hour)
+        self.current: str | None = None
+        self.fader = Fader(S)
+        self.toast: tuple[pygame.Surface, float] | None = None
+        self.running = True
 
-    clock_src = SimClock(cfg["timezone"], args.time, args.speed)
-    scene = ClockScene(size, cfg["tile_color"], cfg["bg_color"])
-    screen.fill((0, 0, 0))
-    pygame.display.flip()
+    # -- commandes (appui écran, clavier ; télécommande à l'étape 3) --------
+    def set_mode(self, mode: str) -> None:
+        self.cfg.update(mode=mode)
+        self.show_toast(modes.LABELS[self.cfg["mode"]])
 
-    tick = pygame.time.Clock()
-    last = time.monotonic()
-    running = True
-    force = True
-    while running:
+    def show_toast(self, label: str) -> None:
+        S = self.size
+        font = fonts.get("bold", int(S * 0.034))
+        txt = font.render(label, True, (255, 255, 255))
+        pad_x, pad_y = int(S * 0.035), int(S * 0.014)
+        pill = pygame.Surface((txt.get_width() + 2 * pad_x, txt.get_height() + 2 * pad_y),
+                              pygame.SRCALPHA)
+        pygame.draw.rect(pill, (0, 0, 0, 150), pill.get_rect(), border_radius=pill.get_height() // 2)
+        pill.blit(txt, (pad_x, pad_y))
+        self.toast = (pill, time.monotonic())
+
+    def handle_events(self) -> None:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
-                running = False
-            elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_q):
-                running = False
-        now_m = time.monotonic()
-        dt, last = now_m - last, now_m
-        if scene.update(clock_src.now(), dt) or force:
-            force = False
+                self.running = False
+            elif ev.type in (pygame.MOUSEBUTTONDOWN, pygame.FINGERDOWN):
+                self.set_mode(modes.next_mode(self.cfg["mode"]))
+            elif ev.type == pygame.KEYDOWN:
+                k = ev.key
+                if k in (pygame.K_ESCAPE, pygame.K_q):
+                    self.running = False
+                elif k == pygame.K_m:
+                    self.set_mode(modes.next_mode(self.cfg["mode"]))
+                elif k == pygame.K_l:
+                    self.cfg.update(lyrics=not self.cfg["lyrics"])
+                    self.show_toast("Paroles " + ("oui" if self.cfg["lyrics"] else "non"))
+                elif k in (pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
+                    self.cfg.update(brightness=self.cfg["brightness"] + 10)
+                    self.show_toast(f"Luminosité {self.cfg['brightness']} %")
+                elif k in (pygame.K_MINUS, pygame.K_KP_MINUS):
+                    self.cfg.update(brightness=self.cfg["brightness"] - 10)
+                    self.show_toast(f"Luminosité {self.cfg['brightness']} %")
+                elif hasattr(self.player, "toggle"):
+                    if k == pygame.K_SPACE:
+                        self.player.toggle()
+                    elif k == pygame.K_n:
+                        self.player.next()
+                    elif k == pygame.K_s:
+                        self.player.stop()
+
+    # -- boucle --------------------------------------------------------------
+    def step(self, dt: float) -> bool:
+        """Une image : choisit la scène, l'anime, dessine si besoin."""
+        snap = self.media.poll()
+        self.ctrl.auto_delay_s = self.cfg["auto_delay_s"]
+        target = self.ctrl.scene(self.cfg["mode"], snap.state, time.monotonic())
+        music = self.scenes[modes.MUSIC]
+        music.set_media(snap, self.cfg["lyrics"])
+
+        force = False
+        if target != self.current:
+            if self.current is not None:
+                self.fader.start(self.square)
+            self.current = target
+            self.scenes[target].enter()
+            force = True
+        elif target == modes.MUSIC and music.wants_fade:
+            self.fader.start(self.square)   # nouveau morceau : fondu enchaîné
+            force = True
+        music.wants_fade = False
+
+        scene = self.scenes[target]
+        dirty = scene.update(self.clock_src.now(), dt) or force
+        toast_on = self.toast is not None
+        if toast_on and time.monotonic() - self.toast[1] > TOAST_S:
+            self.toast = None
+            dirty = True
+        if not (dirty or self.fader.active or toast_on):
+            return False
+
+        scene.draw(self.square)
+        self.fader.apply(self.square)
+        if self.toast:
+            pill, t0 = self.toast
+            age = time.monotonic() - t0
+            pill.set_alpha(int(255 * min(1.0, (TOAST_S - age) / 0.3)))
+            self.square.blit(pill, pill.get_rect(midtop=(self.size // 2, int(self.size * 0.04))))
+        b = self.cfg["brightness"]
+        if b < 100:   # assombrissement logiciel (rétroéclairage : étape 4)
+            self.dim.set_alpha(int(255 * (1 - b / 100)))
+            self.square.blit(self.dim, (0, 0))
+        self.screen.blit(self.square, (self.sx, self.sy))
+        pygame.display.update(pygame.Rect(self.sx, self.sy, self.size, self.size))
+        return True
+
+    def run(self) -> None:
+        self.screen.fill((0, 0, 0))
+        pygame.display.flip()
+        tick = pygame.time.Clock()
+        last = time.monotonic()
+        while self.running:
+            self.handle_events()
+            now = time.monotonic()
+            dt, last = now - last, now
             t0 = time.perf_counter()
-            scene.draw(square)
-            b = cfg["brightness"]
-            if b < 100:  # assombrissement logiciel
-                dim.set_alpha(int(255 * (1 - b / 100)))
-                square.blit(dim, (0, 0))
-            screen.blit(square, (sx, sy))
-            pygame.display.update(pygame.Rect(sx, sy, size, size))
-            if args.debug:
-                print(f"rendu {1000 * (time.perf_counter() - t0):.1f} ms, "
+            drew = self.step(dt)
+            if drew and self.args.debug:
+                print(f"{self.current}: {1000 * (time.perf_counter() - t0):.1f} ms, "
                       f"{tick.get_fps():.0f} i/s", flush=True)
-        tick.tick(FPS)
-    pygame.quit()
+            tick.tick(FPS)
+        self.media.close()
+        pygame.quit()
+
+
+def main(argv=None) -> None:
+    DisplayApp(parse_args(argv)).run()
 
 
 if __name__ == "__main__":

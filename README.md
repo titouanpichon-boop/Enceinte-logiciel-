@@ -13,7 +13,7 @@ télécommande installable sur le téléphone (PWA).
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Écran de l'heure en simulation | ✅ |
-| 2 | Écran musique (avec et sans paroles), faux lecteur | à faire |
+| 2 | Écran musique (avec et sans paroles), modes, faux lecteur | ✅ |
 | 3 | Télécommande PWA + API REST | à faire |
 | 4 | Bluetooth, I2S, systemd, script d'installation sur le Pi | à faire |
 
@@ -21,14 +21,31 @@ télécommande installable sur le téléphone (PWA).
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m enceinte.display --dev                    # heure réelle, fenêtre 1024×600
-python3 -m enceinte.display --dev --time 9:58 --speed 120   # temps accéléré
+python3 -m enceinte.display --dev                    # fenêtre 1024×600 + faux lecteur
+python3 -m enceinte.display --dev --time 9:58 --speed 120   # heure accélérée
+python3 -m enceinte.display --dev --online           # vraies pochettes/paroles en ligne
 python3 tools/capture.py clock --time 15:42          # capture PNG du carré
-python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"   # autres couleurs
+python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"
+python3 tools/capture.py music --track 0 --pos 33    # musique avec paroles
+python3 tools/capture.py music --track 0 --no-lyrics # musique sans paroles
+python3 tools/capture.py idle                        # « Aucune lecture »
+python3 tools/animate.py                             # GIF du défilement des paroles
 python3 -m pytest -q                                 # tests
 ```
 
-Échap ou Q pour quitter.
+| Touche | Action |
+|---|---|
+| clic / appui sur l'écran, M | mode suivant (Heure → Musique → Auto) |
+| Espace | lecture / pause (faux lecteur) |
+| N | morceau suivant |
+| S | arrêt (plus de morceau) |
+| L | paroles oui / non |
+| + / − | luminosité |
+| Échap, Q | quitter |
+
+Le faux lecteur enchaîne trois morceaux inventés : un avec paroles en
+français, un au titre très long sans pochette ni paroles (fond généré et
+titre défilant), un avec paroles en anglais.
 
 ## L'écran de l'heure
 
@@ -51,6 +68,48 @@ Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
 `BULGE` règle la force de l'effet bombé, `DIAL_SCALE` la taille du chiffre
 (plus grand = plus petit), `LABEL_Y` la position de la ligne du bas.
 
+## L'écran musique
+
+![Écran musique](docs/captures/musique-planche.png)
+
+![Défilement des paroles](docs/captures/paroles.gif)
+
+- **Fond** : la pochette agrandie, très floutée et assombrie.
+- **Sans paroles** : grande pochette centrée aux coins arrondis, titre en
+  blanc gras (défilement doux s'il est trop long), artiste en dessous.
+- **Avec paroles** : la pochette reste visible en haut à gauche, avec titre,
+  artiste et album à côté. Les paroles suivent la position de lecture : ligne
+  en cours en blanc gras, lignes suivantes plus petites et estompées. Au
+  changement de ligne, la nouvelle ligne grandit et s'éclaire pendant que la
+  liste défile en douceur.
+- **En pause** : petite mention « EN PAUSE ».
+- **Changement de morceau** et **changement de mode** : fondu enchaîné.
+- **Aucune lecture** (mode Musique sans morceau) : écran sobre.
+
+### Sources
+
+| Donnée | Ordre de recherche | Cache |
+|---|---|---|
+| Titre, artiste, album, durée, état, position | BlueZ `org.bluez.MediaPlayer1` (étape 4) | — |
+| Pochette | téléphone (AVRCP, étape 4) → iTunes Search API → dégradé généré à partir du titre | `cache/covers` |
+| Paroles synchronisées | LRCLIB `/api/get` puis `/api/search` (durée vérifiée à ±5 s) | `cache/lyrics` |
+
+Sans Internet, tout fonctionne : pochette générée et pas de paroles. Un
+morceau introuvable n'est pas recherché de nouveau pendant 3 jours. Un échec
+réseau n'est pas mis en cache : le morceau sera recherché de nouveau une fois
+la connexion revenue.
+
+Le téléphone n'envoie sa position qu'aux changements d'état ; entre deux, la
+position est calculée localement (`PlayerState.position_at`).
+
+### Modes
+
+| Mode | Écran |
+|---|---|
+| Heure | toujours l'heure |
+| Musique | le morceau en cours (même en pause), sinon « Aucune lecture » |
+| Auto | la musique dès que ça joue ; l'heure après `auto_delay_s` secondes sans lecture |
+
 ## Réglages (`data/config.json` sur PC, `/var/lib/enceinte/config.json` sur le Pi)
 
 ```json
@@ -58,6 +117,9 @@ Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
   "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
   "square": { "size": 600, "x": null, "y": null } }
 ```
+
+Cache des pochettes et des paroles : `data/cache/` sur PC,
+`/var/cache/enceinte/` sur le Pi.
 
 `square` : taille et position du carré affiché (`null` = centré), à ajuster
 selon l'ouverture de la façade.
@@ -68,11 +130,14 @@ selon l'ouverture de la façade.
 enceinte/            code Python
   config.py          réglages persistants (JSON, écriture atomique)
   timeutil.py        heure locale, 12 h, a.m./p.m.
-  display/           application d'écran (app.py, scènes, mosaïque de l'heure)
+  modes.py           choix de la scène selon le mode (Heure, Musique, Auto)
+  media/             métadonnées (faux lecteur ; BlueZ à l'étape 4), pochettes, paroles
+  display/           application d'écran (app.py, scènes heure/musique/aucune lecture)
 assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
 docs/captures/       captures du carré à chaque étape
 tools/capture.py     rendu sans écran du carré en PNG
+tools/animate.py     GIF du défilement des paroles
 tests/               tests (pytest)
 ```
 

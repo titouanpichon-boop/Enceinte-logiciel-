@@ -44,6 +44,17 @@ def default_path() -> Path:
     return ROOT / "data" / "config.json"
 
 
+def cache_dir() -> Path:
+    """Cache des pochettes et paroles : /var/cache/enceinte sur le Pi."""
+    env = os.environ.get("ENCEINTE_CACHE")
+    if env:
+        return Path(env)
+    system = Path("/var/cache/enceinte")
+    if system.is_dir() and os.access(system, os.W_OK):
+        return system
+    return ROOT / "data" / "cache"
+
+
 def _merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for key, value in override.items():

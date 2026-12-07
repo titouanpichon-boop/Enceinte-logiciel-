@@ -30,6 +30,9 @@ class ClockScene(Scene):
             self.bg_color = bg_color
         self._shown = None  # force le redessin
 
+    def enter(self) -> None:
+        self._shown = None   # redessin complet au retour sur la scène
+
     # -- cache des images (une par heure affichée et par couleurs) ----------
     def _key(self, hour24: int) -> tuple:
         return timeutil.hour12(hour24), self.tile_color, self.bg_color
@@ -48,6 +51,10 @@ class ClockScene(Scene):
         with self._lock:
             surf = self._faces.get(key)
         return surf if surf is not None else self._build(key)
+
+    def prepare(self, hour24: int) -> None:
+        """Calcule l'image de cette heure en tâche de fond (démarrage)."""
+        self._prefetch(hour24)
 
     def _prefetch(self, hour24: int) -> None:
         key = self._key(hour24)
