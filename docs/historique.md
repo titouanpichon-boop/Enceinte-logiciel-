@@ -18,6 +18,15 @@ travail plus tard sans tout réexpliquer.
   script d'installation pour un Pi neuf.
 - Méthode : 4 étapes avec captures.
 
+## Organisation des discussions (8 décembre 2026)
+
+La discussion d'origine a été séparée en deux :
+
+- **Logiciel** (celle-ci) : code de l'écran, télécommande, Bluetooth, son,
+  `install.sh`, puis installation et mise au point sur le vrai Pi. Tout le
+  travail est sur la branche `claude/bluetooth-speaker-display-12cl2g`.
+- **Matériel** : choix et achat des composants (traité ailleurs).
+
 ## Décisions de design (dans l'ordre)
 
 1. **Heure** : format 12 h, un seul grand chiffre (deux pour 10, 11, 12),
