@@ -6,6 +6,7 @@ télécommande installable sur le téléphone (PWA).
 
 Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
 [appairage](#3-appairer-le-téléphone) · [télécommande](#la-télécommande) ·
+[vidéos](#lécran-vidéo) ·
 [dépannage](#dépannage) · [essayer sur PC](#essayer-sur-pc)
 
 ## Avancement
@@ -16,6 +17,7 @@ Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
 | 2 | Écran musique (avec et sans paroles), modes, faux lecteur | ✅ |
 | 3 | Télécommande PWA + API REST | ✅ |
 | 4 | Bluetooth, I2S, systemd, script d'installation sur le Pi | ✅ (à valider sur le Pi) |
+| + | Écran vidéo : vidéo choisie depuis le téléphone, en boucle | ✅ (à valider sur le Pi) |
 
 ## Installation sur le Raspberry Pi
 
@@ -101,7 +103,8 @@ Les réglages (`/var/lib/enceinte/config.json`) sont conservés.
 ### Ce que fait `install.sh`
 
 - installe les paquets (pygame, numpy, Flask, waitress, dbus, BlueZ,
-  BlueALSA, Avahi) et copie le logiciel dans `/opt/enceinte` ;
+  BlueALSA, Avahi, ffmpeg pour les vidéos) et copie le logiciel dans
+  `/opt/enceinte` ;
 - crée l'utilisateur système `enceinte` (les services ne tournent pas en root,
   sauf BlueALSA) ;
 - `config.txt` : audio interne et HDMI coupés, overlay du DAC, pas d'écran
@@ -144,6 +147,8 @@ python3 tools/bench.py        # temps de calcul et mémoire de l'écran
 | Son haché | rapprocher le téléphone ; le Pi Zero 2 W partage une seule antenne entre Wi-Fi et Bluetooth. |
 | L'iPhone ne voit pas l'enceinte | `systemctl status enceinte-bt-agent` ; « Oublier cet appareil » puis réappairer. |
 | Pas de titre à l'écran | l'iPhone envoie les infos par AVRCP : vérifier que la musique joue bien sur « Ferrofluid One ». |
+| Vidéo en échec ou très longue à convertir | voir la partie *Vidéos* du diagnostic ; `journalctl -u enceinte-remote`. Essayer une vidéo plus courte ou en 1080p. |
+| Vidéo saccadée | `python3 tools/bench.py` : ligne « Vidéo : images/s affichées ». |
 | Heure fausse juste après le démarrage | le Pi n'a pas d'horloge sauvegardée : l'heure se règle dès que le Wi-Fi est connecté. |
 | Journaux | `journalctl -u enceinte-display -f` (idem pour les autres services). |
 
@@ -174,7 +179,8 @@ python3 -m pytest -q                                 # tests
 
 | Touche | Action |
 |---|---|
-| clic / appui sur l'écran, M | mode suivant (Heure → Musique → Auto) |
+| clic / appui sur l'écran, M | mode suivant (Heure → Musique → Auto → Vidéo) |
+| V | mode Vidéo |
 | Espace | lecture / pause (faux lecteur) |
 | N | morceau suivant |
 | S | arrêt (plus de morceau) |
@@ -248,7 +254,43 @@ position est calculée localement (`PlayerState.position_at`).
 |---|---|
 | Heure | toujours l'heure |
 | Musique | le morceau en cours (même en pause), sinon « Aucune lecture » |
-| Auto | la musique dès que ça joue ; l'heure après `auto_delay_s` secondes sans lecture |
+| Auto | la musique dès que ça joue ; l'heure (ou la vidéo, réglage `auto_idle`) après `auto_delay_s` secondes sans lecture |
+| Vidéo | la vidéo choisie, en boucle (l'heure s'il n'y en a pas) |
+
+Un appui sur l'écran passe au mode suivant : Heure → Musique → Auto → Vidéo.
+Le mode Vidéo n'est proposé que si une vidéo est prête.
+
+## L'écran vidéo
+
+Une vidéo choisie sur le téléphone s'affiche en boucle dans le carré, sans
+le son (le son reste celui de la musique Bluetooth).
+
+1. Dans la télécommande, carte **Vidéos**, toucher **Ajouter** et choisir
+   une vidéo dans ses photos.
+2. La vidéo est envoyée (barre de progression), puis **convertie** par
+   l'enceinte : la vignette affiche le pourcentage. Sur le Pi Zero 2 W, une
+   vidéo d'iPhone en 4K prend probablement **plusieurs minutes** (environ
+   15 s sur un PC pour 14 s de vidéo). La télécommande peut être fermée
+   pendant ce temps.
+3. La première vidéo prête est choisie automatiquement. Toucher une vignette
+   pour la choisir et l'afficher tout de suite (mode Vidéo). La croix la
+   supprime.
+4. **Cadrage** : une vidéo en portrait ou en paysage ne tient pas dans un
+   carré ; le curseur choisit la partie montrée (haut, centre, bas).
+   L'aperçu de la vignette suit le curseur, l'écran change au lâcher.
+5. **Mode Auto : vidéo au lieu de l'heure** : en mode Auto, la vidéo
+   remplace l'heure quand la musique s'arrête.
+
+Ce que fait la conversion (ffmpeg, une seule fois) : image réduite à 600 px
+sur le petit côté, 30 images/s au plus, H.264, sans le son, 10 minutes au
+plus. Les **bandes noires** (enregistrement d'écran, film) sont détectées et
+ne sont jamais affichées. Une vidéo d'iPhone de 31 Mo devient un fichier de
+5 Mo. Le recadrage se fait à la lecture, il est donc instantané.
+
+Formats acceptés : tout ce que lit ffmpeg (MOV, MP4, HEVC, H.264, WebM,
+GIF…), jusqu'à 1 Go. Vidéos gardées dans `/var/lib/enceinte/videos/`.
+À l'écran, ffmpeg décode la vidéo dans un processus séparé et n'est lancé
+que pendant l'affichage de la vidéo.
 
 ## La télécommande
 
@@ -258,7 +300,8 @@ Servie par l'enceinte sur **http://enceinte.local**, sans aucune ressource
 externe. Elle propose :
 
 - un aperçu de ce qui est affiché (pochette, titre, progression, ou l'heure) ;
-- les boutons Heure / Musique / Auto, avec le mode actif en rouge ;
+- les boutons Heure / Musique / Auto / Vidéo, avec le mode actif en rouge ;
+- les vidéos : ajout depuis les photos, choix, cadrage, suppression ;
 - l'interrupteur Paroles, le curseur de luminosité et le délai du mode Auto ;
 - les couleurs de l'heure : six combinaisons prêtes, ou un choix libre pour
   les tuiles et le fond.
@@ -287,6 +330,18 @@ les 2 s quand l'appli est ouverte.
 | POST | `/api/mode` | `{"mode": "clock" \| "music" \| "auto"}` | état |
 | POST | `/api/settings` | un ou plusieurs de `mode`, `lyrics`, `brightness`, `auto_delay_s`, `tile_color`, `bg_color` | état |
 | GET | `/api/cover` | — | pochette en cours (image), 404 sinon |
+| GET | `/api/videos` | — | vidéos (`id`, `name`, `status` : queued, converting, ready, error ; `progress`, `thumb`) |
+| POST | `/api/videos?name=film.mov` | le fichier brut | la vidéo (201), mise en file de conversion |
+| PATCH | `/api/videos/<id>` | `{"name": "…"}` | renommer |
+| DELETE | `/api/videos/<id>` | — | supprimer (204) |
+| GET | `/api/videos/<id>/thumb` | — | vignette JPEG |
+
+Réglages vidéo par `/api/settings` : `video` (identifiant), `video_pos`
+(cadrage 0 à 100), `auto_idle` (`"clock"` ou `"video"`), et le mode `"video"`.
+
+```bash
+curl -X POST --data-binary @film.mov "http://enceinte.local/api/videos?name=film.mov"
+```
 
 ```bash
 curl -X POST -H 'Content-Type: application/json' -d '{"mode":"clock"}' http://enceinte.local/api/mode
@@ -317,6 +372,7 @@ d'écritures.
 ```json
 { "mode": "auto", "lyrics": true, "brightness": 100, "auto_delay_s": 10,
   "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
+  "video": null, "video_pos": 50, "auto_idle": "clock",
   "square": { "size": 600, "x": null, "y": null } }
 ```
 
@@ -332,11 +388,12 @@ selon l'ouverture de la façade.
 enceinte/            code Python
   config.py          réglages persistants (JSON, écriture atomique)
   timeutil.py        heure locale, 12 h, a.m./p.m.
-  modes.py           choix de la scène selon le mode (Heure, Musique, Auto)
+  modes.py           choix de la scène selon le mode (Heure, Musique, Auto, Vidéo)
+  videos.py          vidéos : réception, conversion ffmpeg, bandes noires, vignettes
   media/             métadonnées (BlueZ, faux lecteur), pochettes, paroles
   bt_agent.py        agent Bluetooth (appairage automatique)
   control.py         canal de commande télécommande → écran (socket Unix)
-  display/           application d'écran (app.py, scènes heure/musique/aucune lecture)
+  display/           application d'écran (app.py, scènes heure/musique/aucune lecture/vidéo)
   remote/            télécommande : server.py (API + PWA), static/ (HTML, CSS, JS, icônes)
 assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)

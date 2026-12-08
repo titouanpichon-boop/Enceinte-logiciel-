@@ -16,16 +16,20 @@ from pathlib import Path
 
 from . import ROOT
 
-MODES = ("clock", "music", "auto")
+MODES = ("clock", "music", "auto", "video")
+AUTO_IDLE = ("clock", "video")
 
 DEFAULTS: dict = {
-    "mode": "auto",           # clock | music | auto
+    "mode": "auto",           # clock | music | auto | video
     "lyrics": True,           # afficher les paroles si trouvées
     "brightness": 100,        # 5..100 %
     "auto_delay_s": 10,       # mode Auto : délai avant de revenir à l'heure
     "timezone": "Europe/Paris",
     "tile_color": "#F3E7D3",  # couleur des tuiles du chiffre de l'heure
     "bg_color": "#D8283A",    # couleur du fond de l'écran de l'heure
+    "video": None,            # vidéo choisie (identifiant, voir enceinte/videos.py)
+    "video_pos": 50,          # cadrage de la vidéo dans le carré, 0..100 (50 = centre)
+    "auto_idle": "clock",     # mode Auto sans musique : clock (heure) ou video
     "square": {               # zone carrée affichée sur l'écran
         "size": 600,
         "x": None,            # None = centré horizontalement
@@ -87,6 +91,14 @@ def validate(cfg: dict) -> dict:
             cfg[key] = "#" + c.strip().lstrip("#").upper()
         else:
             cfg[key] = DEFAULTS[key]
+    v = cfg["video"]
+    cfg["video"] = v if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{12}", v) else None
+    try:
+        cfg["video_pos"] = max(0, min(100, int(cfg["video_pos"])))
+    except (TypeError, ValueError):
+        cfg["video_pos"] = DEFAULTS["video_pos"]
+    if cfg["auto_idle"] not in AUTO_IDLE:
+        cfg["auto_idle"] = DEFAULTS["auto_idle"]
     sq = cfg["square"]
     try:
         sq["size"] = max(100, min(2000, int(sq["size"])))

@@ -47,6 +47,12 @@ timedatectl | grep -E 'Local time|synchronized|Time zone'
 sec "Réglages"
 cat /var/lib/enceinte/config.json 2>/dev/null; echo
 
+sec "Vidéos"
+ffmpeg -version 2>&1 | head -1
+ls -l /var/lib/enceinte/videos 2>&1 | head -30
+df -h /var/lib/enceinte | tail -1
+for f in /var/lib/enceinte/videos/*.json; do [ -f "$f" ] && { cat "$f"; echo; }; done
+
 for s in enceinte-display enceinte-remote enceinte-bt-agent enceinte-bluealsa enceinte-aplay; do
   sec "Journal $s"
   journalctl -u "$s" -b --no-pager -n 30 2>&1

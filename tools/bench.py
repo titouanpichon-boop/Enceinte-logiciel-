@@ -12,6 +12,7 @@ import dataclasses
 import os
 import resource
 import statistics
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -40,6 +41,58 @@ def frames(scene, surf, now_fn, n=FRAMES):
         times.append(ms(t0))
     times.sort()
     return statistics.mean(times), times[int(len(times) * 0.95)], times[-1]
+
+
+def bench_video(surf, seconds: float = 6.0):
+    """Lecture vidéo : une vidéo de l'enceinte si possible, sinon une mire."""
+    import shutil
+    import tempfile
+
+    from enceinte import videos
+    from enceinte.display.scenes.video import VideoScene
+
+    if not videos.ffmpeg_available():
+        return [("Vidéo", "ffmpeg absent")]
+    lib = videos.Library(size=SIZE)
+    ready = [m for m in lib.list() if m.get("status") == videos.READY]
+    tmp = None
+    if not ready:   # mire 600 × 1296, 30 i/s, comme une vidéo convertie de téléphone
+        tmp = Path(tempfile.mkdtemp())
+        lib = videos.Library(tmp, size=SIZE)
+        src = tmp / "mire.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=600x1296:rate=30:duration=5", "-c:v", "libx264",
+                        "-preset", "veryfast", "-pix_fmt", "yuv420p", str(src)], check=True)
+        with open(src, "rb") as f:
+            meta = lib.add(f, "mire")
+        lib.wait(300)
+        ready = [lib.get(meta["id"])]
+    name = ready[0]["name"]
+    scene = VideoScene(SIZE, lib)
+    scene.configure(ready[0]["id"], 50)
+    c0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+    scene.enter()
+    times, shown = [], 0
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        t0 = time.perf_counter()
+        if scene.update(None, 1 / 30):
+            scene.draw(surf)
+            shown += 1
+            times.append(ms(t0))
+        time.sleep(1 / 60)
+    scene.stop()
+    c1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+    if tmp:
+        shutil.rmtree(tmp, ignore_errors=True)
+    cpu = (c1.ru_utime - c0.ru_utime) + (c1.ru_stime - c0.ru_stime)
+    rows = [(f"Vidéo « {name[:20]} » : images/s affichées", f"{shown / seconds:.1f}"),
+            ("Vidéo : ffmpeg, % d'un cœur", f"{cpu / seconds * 100:.0f} %")]
+    if times:
+        times.sort()
+        rows.append(("Vidéo : image (moy / 95 % / max)",
+                     f"{statistics.mean(times):.1f} / {times[int(len(times) * 0.95)]:.1f} / {times[-1]:.1f}"))
+    return rows
 
 
 def main():
@@ -83,6 +136,8 @@ def main():
     scene.set_media(MediaSnapshot(paused, snap.cover, True, lyr, True, 2), lyrics_enabled=True)
     mean, p95, worst = frames(scene, surf, lambda i: None, n=30)
     rows.append(("Pause (flou) : image (moy / 95 % / max)", f"{mean:.1f} / {p95:.1f} / {worst:.1f}"))
+
+    rows.extend(bench_video(surf))
 
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     rows.append(("Mémoire max (Mo)", f"{rss:.0f}"))

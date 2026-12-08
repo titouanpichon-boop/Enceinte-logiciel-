@@ -59,7 +59,8 @@ if [ "$APT" = 1 ]; then
   apt-get install -y --no-install-recommends \
     python3 python3-pygame python3-numpy python3-flask python3-waitress \
     python3-dbus python3-gi \
-    bluez bluez-alsa-utils alsa-utils avahi-daemon rfkill fonts-dejavu-core
+    bluez bluez-alsa-utils alsa-utils avahi-daemon rfkill fonts-dejavu-core \
+    ffmpeg
 fi
 
 BLUEALSA="$(command -v bluealsa || command -v bluealsad || true)"

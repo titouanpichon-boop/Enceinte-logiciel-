@@ -49,6 +49,7 @@ Couleurs par défaut : fond `#D8283A`, tuiles `#F3E7D3`.
 | 2 | Écran musique (avec / sans paroles), modes, faux lecteur | fait |
 | 3 | Télécommande PWA + API REST | fait |
 | 4 | Bluetooth (BlueZ, BlueALSA), sortie I2S, services systemd, `install.sh` | fait, **à valider sur le Pi** |
+| + | Écran vidéo (vidéo choisie depuis le téléphone, en boucle) | fait, **à valider sur le Pi** |
 
 ## Points notés en route
 
@@ -64,6 +65,27 @@ Couleurs par défaut : fond `#D8283A`, tuiles `#F3E7D3`.
 - Un appui tactile était compté deux fois (doigt + souris simulée) :
   corrigé.
 
+## Écran vidéo (8 décembre 2026)
+
+Demande : pouvoir afficher une vidéo choisie. Exemples fournis : deux
+vidéos d'iPhone en pixel art (forêt de champignons lumineux), HEVC
+1776×3840, 60 i/s, portrait, dont une avec des bandes noires (enregistrement
+d'écran).
+
+- Nouveau mode **Vidéo** (4e bouton, et dans le cycle de l'appui écran si
+  une vidéo est prête), plus l'option « Mode Auto : vidéo au lieu de
+  l'heure ».
+- Envoi depuis la télécommande ; **conversion unique** par ffmpeg (le Pi ne
+  peut pas lire du HEVC 4K en direct) : 600 px de petit côté, 30 i/s,
+  H.264, sans son. Bandes noires détectées (`cropdetect`) et ignorées.
+- **Cadrage** réglable dans le carré (haut / centre / bas), appliqué à la
+  lecture, donc sans reconversion.
+- Lecture : ffmpeg dans un processus séparé, images brutes lues au rythme
+  de la vidéo ; arrêté quand la vidéo n'est pas affichée.
+- Mesures sur PC : décodage ≈ 4 ms par image ; sur le Pi, à confirmer avec
+  `tools/bench.py` (lignes « Vidéo »). Durée de conversion sur le Pi
+  inconnue (probablement plusieurs minutes pour une vidéo 4K).
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour
@@ -71,3 +93,5 @@ Couleurs par défaut : fond `#D8283A`, tuiles `#F3E7D3`.
 - Installer sur le Pi (voir README), puis envoyer la sortie de
   `sudo ./system/diag.sh` et `python3 tools/bench.py` pour corriger ce qui
   ne marche pas sur le vrai matériel.
+- Vidéos sur le Pi : noter la durée de conversion d'une vidéo d'iPhone et
+  la fluidité (`tools/bench.py`).

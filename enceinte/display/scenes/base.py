@@ -1,4 +1,4 @@
-"""Interface commune des scènes (heure, musique, aucune lecture)."""
+"""Interface commune des scènes (heure, musique, aucune lecture, vidéo)."""
 from __future__ import annotations
 
 import pygame
@@ -10,6 +10,9 @@ class Scene:
 
     def enter(self) -> None:
         """Appelée quand la scène devient visible."""
+
+    def leave(self) -> None:
+        """Appelée quand la scène n'est plus affichée."""
 
     def update(self, now, dt: float) -> bool:
         """Avance l'état ; renvoie True si l'image doit être redessinée."""

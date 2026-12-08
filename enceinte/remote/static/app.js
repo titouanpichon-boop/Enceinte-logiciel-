@@ -5,8 +5,8 @@ const $ = (id) => document.getElementById(id);
 const POLL_MS = 2000;
 const SEND_EVERY_MS = 150;          // curseurs : au plus un envoi toutes les 150 ms
 
-const LABELS = { clock: "Heure", music: "Musique", auto: "Auto" };
-const SCENES = { clock: "Heure", music: "Musique", idle: "Aucune lecture" };
+const LABELS = { clock: "Heure", music: "Musique", auto: "Auto", video: "Vidéo" };
+const SCENES = { clock: "Heure", music: "Musique", idle: "Aucune lecture", video: "Vidéo" };
 const PRESETS = [
   { name: "Rouge", bg: "#D8283A", tile: "#F3E7D3" },
   { name: "Bleu nuit", bg: "#14213D", tile: "#E2B85A" },
@@ -20,6 +20,9 @@ let state = null;
 let stateAt = 0;                    // performance.now() de la dernière réception
 let busy = new Set();               // contrôles en cours de manipulation
 let pollTimer = null;
+let videos = [];                    // vidéos de l'enceinte (GET /api/videos)
+let videosAt = 0;
+let uploading = false;
 
 // ---------------------------------------------------------------- réseau
 async function api(method, path, body) {
@@ -54,6 +57,9 @@ async function poll() {
     if (data) receive(data);
     if (status === 200) setLink("ok", "Connectée");
     else setLink("ko", "Écran injoignable");
+    // liste des vidéos : souvent pendant une conversion, sinon de temps en temps
+    const converting = videos.some((v) => v.status === "queued" || v.status === "converting");
+    if (converting || performance.now() - videosAt > 15000) await loadVideos();
   } catch (e) {
     setLink("ko", "Enceinte injoignable");
   }
@@ -87,6 +93,60 @@ async function flush() {
   }
 }
 
+async function loadVideos() {
+  try {
+    const { status, data } = await api("GET", "/api/videos");
+    if (status === 200 && data) {
+      videos = data.videos;
+      videosAt = performance.now();
+      renderVideos();
+    }
+  } catch (e) { /* réessayé au prochain tour */ }
+}
+
+function upload(file) {
+  // XMLHttpRequest plutôt que fetch : donne la progression de l'envoi
+  uploading = true;
+  $("upload").hidden = false;
+  $("upload-name").textContent = "Envoi de « " + file.name + " »";
+  const bar = $("upload").querySelector(".progress span");
+  const show = (pct) => { bar.style.width = pct + "%"; $("upload-val").textContent = pct + " %"; };
+  show(0);
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/videos?name=" + encodeURIComponent(file.name));
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) show(Math.floor((e.loaded / e.total) * 100)); };
+  const done = (msg) => {
+    uploading = false;
+    $("video-file").value = "";
+    if (msg) {
+      $("upload-name").textContent = msg;
+      $("upload-val").textContent = "";
+      setTimeout(() => { if (!uploading) $("upload").hidden = true; }, 5000);
+    } else {
+      $("upload").hidden = true;
+    }
+    loadVideos();
+  };
+  xhr.onload = () => {
+    let err = null;
+    if (xhr.status !== 201) {
+      try { err = JSON.parse(xhr.responseText).error; } catch (e) { /* */ }
+      err = "Échec de l'envoi : " + (err || "erreur " + xhr.status);
+    }
+    done(err);
+  };
+  xhr.onerror = () => done("Échec de l'envoi : enceinte injoignable");
+  xhr.send(file);
+}
+
+async function removeVideo(v) {
+  if (!confirm("Supprimer la vidéo « " + v.name + " » ?")) return;
+  await api("DELETE", "/api/videos/" + v.id).catch(() => null);
+  await loadVideos();
+  poll();
+}
+
 // ---------------------------------------------------------------- affichage
 function receive(s, local = false) {
   if (!s) return;
@@ -107,10 +167,14 @@ function render() {
   for (const b of document.querySelectorAll(".modes button")) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === s.mode));
   }
+  const rest = s.auto_idle === "video" && readyVideo(s.video) ? "la vidéo" : "l'heure";
+  $("delay-label").textContent = `Mode Auto : retour à ${rest} après`;
   $("mode-help").textContent = {
     clock: "L'écran affiche toujours l'heure.",
     music: "L'écran affiche le morceau en cours, ou « Aucune lecture ».",
-    auto: `La musique dès qu'elle joue, l'heure ${s.auto_delay_s} s après l'arrêt.`,
+    auto: `La musique dès qu'elle joue, ${rest} ${s.auto_delay_s} s après l'arrêt.`,
+    video: readyVideo(s.video) ? "L'écran affiche la vidéo choisie, en boucle."
+      : "Ajoutez d'abord une vidéo (plus bas) : en attendant, l'écran affiche l'heure.",
   }[s.mode] || "";
 
   if (!busy.has("lyrics")) $("lyrics").checked = !!s.lyrics;
@@ -118,6 +182,10 @@ function render() {
   setRange($("delay"), $("delay-val"), s.auto_delay_s, " s");
   if (!busy.has("tile")) $("tile").value = s.tile_color.toLowerCase();
   if (!busy.has("bg")) $("bg").value = s.bg_color.toLowerCase();
+  setRange($("video-pos"), $("pos-val"), s.video_pos, "");
+  $("pos-val").textContent = posLabel(Number($("video-pos").value));
+  if (!busy.has("auto-idle")) $("auto-idle").checked = s.auto_idle === "video";
+  renderVideos();
   for (const b of $("presets").children) {
     const p = PRESETS[b.dataset.i];
     const on = p.bg.toLowerCase() === s.bg_color.toLowerCase()
@@ -135,6 +203,22 @@ function renderNow() {
   const scene = s.scene;
   $("now-scene").textContent = scene ? "À l'écran : " + SCENES[scene] : "Écran éteint ou en démarrage";
   art.classList.toggle("clock", scene === "clock");
+  art.classList.toggle("video", scene === "video");
+  if (scene === "video") {
+    const v = readyVideo(s.video);
+    $("now-title").textContent = v ? v.name : "Vidéo";
+    $("now-sub").textContent = p ? `${p.status === "playing" ? "En lecture" : "En pause"} : ${p.title}` : "En boucle";
+    if (v && v.thumb) {
+      if (img.getAttribute("src") !== v.thumb) img.src = v.thumb;
+      img.style.objectPosition = `50% ${s.video_pos}%`;
+      art.classList.add("has-img");
+    } else {
+      art.classList.remove("has-img");
+    }
+    $("progress").hidden = true;
+    return;
+  }
+  img.style.objectPosition = "";
   if (scene === "clock" || !p) {
     $("now-title").textContent = scene === "idle" ? "Aucune lecture" : (s.time || "—");
     $("now-sub").textContent = p ? `${p.status === "playing" ? "En lecture" : "En pause"} : ${p.title}` : "Mode " + LABELS[s.mode];
@@ -154,6 +238,66 @@ function renderNow() {
   $("progress").hidden = !(p.duration_ms > 0);
 }
 
+function readyVideo(id) {
+  return videos.find((v) => v.id === id && v.status === "ready") || null;
+}
+
+function posLabel(v) {
+  if (v <= 5) return "haut";
+  if (v >= 95) return "bas";
+  if (v >= 45 && v <= 55) return "centre";
+  return v + " %";
+}
+
+function renderVideos() {
+  const list = $("video-list");
+  const s = state;
+  $("videos-empty").hidden = videos.length > 0 || uploading;
+  $("video-settings").hidden = !videos.some((v) => v.status === "ready");
+  const keep = new Set();
+  for (const v of videos) {
+    keep.add(v.id);
+    let el = list.querySelector(`[data-id="${v.id}"]`);
+    if (!el) {
+      el = document.createElement("div");
+      el.dataset.id = v.id;
+      el.className = "vwrap";
+      el.innerHTML = '<button class="vtile" aria-pressed="false"><img alt="" hidden>'
+        + '<span class="vstate"></span><span class="vname"></span></button>'
+        + '<button class="vdel" aria-label="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        + '<path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+      el.querySelector(".vtile").addEventListener("click", () => {
+        const cur = videos.find((x) => x.id === v.id);
+        if (cur && cur.status === "ready") send({ video: v.id, mode: "video" }, true);
+      });
+      el.querySelector(".vdel").addEventListener("click", () => {
+        removeVideo(videos.find((x) => x.id === v.id) || v);
+      });
+      list.appendChild(el);
+    }
+    const tile = el.querySelector(".vtile");
+    const img = tile.querySelector("img");
+    const st = tile.querySelector(".vstate");
+    tile.querySelector(".vname").textContent = v.name;
+    tile.setAttribute("aria-label", v.name);
+    tile.setAttribute("aria-pressed", String(v.id === s.video && v.status === "ready"));
+    tile.classList.toggle("err", v.status === "error");
+    if (v.thumb) {
+      if (img.getAttribute("src") !== v.thumb) img.src = v.thumb;
+      img.hidden = false;
+      img.style.objectPosition = `50% ${v.id === s.video ? s.video_pos : 50}%`;
+    } else {
+      img.hidden = true;
+    }
+    if (v.status === "queued") st.innerHTML = "En attente…";
+    else if (v.status === "converting") st.innerHTML = `<b>${v.progress || 0} %</b>Conversion`;
+    else if (v.status === "error") st.textContent = "Échec : " + (v.error || "illisible");
+    else st.textContent = "";
+    st.hidden = v.status === "ready";
+  }
+  for (const el of [...list.children]) if (!keep.has(el.dataset.id)) el.remove();
+}
+
 function tick() {   // barre de progression extrapolée entre deux réceptions
   const p = state && state.player;
   if (p && p.duration_ms > 0) {
@@ -171,6 +315,11 @@ function bind() {
     b.addEventListener("click", () => send({ mode: b.dataset.mode }, true));
   }
   $("lyrics").addEventListener("change", (e) => send({ lyrics: e.target.checked }, true));
+  $("auto-idle").addEventListener("change", (e) => send({ auto_idle: e.target.checked ? "video" : "clock" }, true));
+  $("video-file").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f && !uploading) upload(f);
+  });
 
   for (const [id, key] of [["brightness", "brightness"], ["delay", "auto_delay_s"]]) {
     const el = $(id);
@@ -181,6 +330,14 @@ function bind() {
     el.addEventListener("input", () => send({ [key]: Number(el.value) }));
     el.addEventListener("change", end);
   }
+
+  // cadrage : aperçu immédiat sur la vignette, envoi au lâcher (l'écran relance
+  // la lecture à chaque changement)
+  const pos = $("video-pos");
+  pos.addEventListener("pointerdown", () => busy.add("video-pos"));
+  pos.addEventListener("touchstart", () => busy.add("video-pos"), { passive: true });
+  pos.addEventListener("input", () => receive({ ...state, video_pos: Number(pos.value) }, true));
+  pos.addEventListener("change", () => { busy.delete("video-pos"); send({ video_pos: Number(pos.value) }, true); });
 
   for (const [id, key] of [["tile", "tile_color"], ["bg", "bg_color"]]) {
     const el = $(id);
@@ -218,10 +375,12 @@ function installHint() {
 
 // valeurs par défaut le temps de la première réponse
 state = { mode: "auto", lyrics: true, brightness: 100, auto_delay_s: 10,
-          tile_color: "#F3E7D3", bg_color: "#D8283A", scene: null, player: null, time: null };
+          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock",
+          scene: null, player: null, time: null };
 bind();
 render();
 installHint();
+loadVideos();
 poll();
 requestAnimationFrame(tick);
 if ("serviceWorker" in navigator && window.isSecureContext) {

@@ -38,6 +38,7 @@ h2 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacin
 .art img { width: 100%; height: 100%; object-fit: cover; display: none; }
 .art.has-img img { display: block; }
 .art.clock { background: radial-gradient(circle at 50% 45%, #e23445, #a51d2c); }
+.art.video { background: #000; }
 .now-text { min-width: 0; flex: 1; }
 .eyebrow { margin: 0 0 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
 .title { margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -46,10 +47,10 @@ h2 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacin
 .progress span { display: block; height: 100%; width: 0; background: var(--text); border-radius: 2px; }
 
 /* Modes */
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .modes button {
   appearance: none; border: 1px solid var(--line); background: #24242a; color: var(--text);
-  border-radius: 14px; padding: 14px 6px 12px; font: inherit; font-size: 15px; font-weight: 600;
+  border-radius: 14px; padding: 14px 4px 12px; font: inherit; font-size: 15px; font-weight: 600;
   display: grid; justify-items: center; gap: 8px; cursor: pointer;
   transition: background .15s, border-color .15s, transform .1s;
 }
@@ -96,6 +97,33 @@ input[type=color] { -webkit-appearance: none; appearance: none; width: 44px; hei
 input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type=color]::-webkit-color-swatch { border: 0; border-radius: 11px; }
 input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
+
+/* Vidéos */
+.card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.card-head h2 { margin: 0; }
+.add { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px;
+       border-radius: 999px; background: #2a2a31; font-size: 15px; font-weight: 600; cursor: pointer; }
+.add input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.add svg, .vdel svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.upload { margin-bottom: 12px; }
+.upload .progress { margin-top: 6px; }
+.video-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.video-list:empty { display: none; }
+.vwrap { position: relative; }
+.vtile { position: relative; width: 100%; display: block; appearance: none; border: 2px solid transparent; padding: 0; margin: 0; background: #24242a;
+         border-radius: 14px; overflow: hidden; aspect-ratio: 1; cursor: pointer; color: var(--text); font: inherit; }
+.vtile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vtile[aria-pressed="true"] { border-color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.vtile .vname { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; font-size: 12px; font-weight: 600;
+                text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.vtile .vstate { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 6px;
+                 padding: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+.vtile .vstate b { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+.vtile.err .vstate { color: #e5a33a; }
+.vdel { position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0;
+        display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
+#video-settings { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 
 .install { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.45; margin: 4px 8px 0; }
 .offline main > section:not(.now) { opacity: .55; }

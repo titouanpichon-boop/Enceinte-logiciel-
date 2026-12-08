@@ -5,7 +5,8 @@ serveur X, curseur masqué. Sur PC : `python3 -m enceinte.display --dev`
 ouvre une fenêtre 1024 × 600 avec le faux lecteur.
 
 Touches de développement : Espace lecture/pause · N morceau suivant ·
-S arrêt · M mode suivant · L paroles oui/non · +/- luminosité · Échap/Q quitter.
+S arrêt · M mode suivant · V vidéo · L paroles oui/non · +/- luminosité ·
+Échap/Q quitter.
 Appui (tactile ou clic) sur l'écran : mode suivant.
 
 La télécommande (service web séparé) pilote l'écran par un socket Unix
@@ -29,6 +30,7 @@ from ..config import Config, cache_dir, square_rect  # noqa: E402
 from ..control import socket_path  # noqa: E402
 from ..media.model import NullPlayer  # noqa: E402
 from ..media.service import MediaService  # noqa: E402
+from ..videos import Library  # noqa: E402
 from . import fonts  # noqa: E402
 from .backlight import Backlight  # noqa: E402
 from .control_server import ControlServer  # noqa: E402
@@ -36,12 +38,14 @@ from .fader import Fader  # noqa: E402
 from .scenes.clock import ClockScene  # noqa: E402
 from .scenes.idle import IdleScene  # noqa: E402
 from .scenes.music import MusicScene  # noqa: E402
+from .scenes.video import VideoScene  # noqa: E402
 
 FPS = 30
 TOAST_S = 1.6
 TAP_DEBOUNCE_S = 0.5
 SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
-REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color"}
+REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
+               "video", "video_pos", "auto_idle"}
 
 
 def parse_args(argv=None):
@@ -56,6 +60,7 @@ def parse_args(argv=None):
     p.add_argument("--speed", type=float, default=1.0, help="accélère le temps simulé (dev)")
     p.add_argument("--config", default=None, help="chemin du fichier de réglages")
     p.add_argument("--socket", default=None, help="socket de commande (télécommande)")
+    p.add_argument("--videos", default=None, help="dossier des vidéos")
     p.add_argument("--debug", action="store_true", help="affiche le temps de rendu")
     return p.parse_args(argv)
 
@@ -137,7 +142,9 @@ class DisplayApp:
             modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"]),
             modes.MUSIC: MusicScene(S),
             modes.IDLE: IdleScene(S),
+            modes.VIDEO: VideoScene(S, Library(args.videos, size=S)),
         }
+        self.video_scene.configure(self.cfg["video"], self.cfg["video_pos"])
         self.scenes[modes.CLOCK].prepare(self.clock_src.now().hour)
         self.current: str | None = None
         self.fader = Fader(S)
@@ -152,6 +159,10 @@ class DisplayApp:
         self.backlight = Backlight() if not args.dev else None
         self._hw_brightness = None
         self._apply_backlight()
+
+    @property
+    def video_scene(self) -> VideoScene:
+        return self.scenes[modes.VIDEO]
 
     # -- commandes (appui écran, clavier ; télécommande à l'étape 3) --------
     def set_mode(self, mode: str) -> None:
@@ -173,6 +184,8 @@ class DisplayApp:
             self.show_toast(modes.LABELS[after["mode"]])
         if (after["tile_color"], after["bg_color"]) != (before["tile_color"], before["bg_color"]):
             self.scenes[modes.CLOCK].set_colors(after["tile_color"], after["bg_color"])
+        if (after["video"], after["video_pos"]) != (before["video"], before["video_pos"]):
+            self.video_scene.configure(after["video"], after["video_pos"])
         if after["brightness"] != before["brightness"]:
             self._apply_backlight()
             self._force = True
@@ -231,13 +244,15 @@ class DisplayApp:
                 now = time.monotonic()
                 if now - self._last_tap >= TAP_DEBOUNCE_S:
                     self._last_tap = now
-                    self.set_mode(modes.next_mode(self.cfg["mode"]))
+                    self.set_mode(modes.next_mode(self.cfg["mode"], self.video_scene.available))
             elif ev.type == pygame.KEYDOWN:
                 k = ev.key
                 if k in (pygame.K_ESCAPE, pygame.K_q):
                     self.running = False
                 elif k == pygame.K_m:
-                    self.set_mode(modes.next_mode(self.cfg["mode"]))
+                    self.set_mode(modes.next_mode(self.cfg["mode"], self.video_scene.available))
+                elif k == pygame.K_v:
+                    self.set_mode(modes.VIDEO)
                 elif k == pygame.K_l:
                     self.cfg.update(lyrics=not self.cfg["lyrics"])
                     self.show_toast("Paroles " + ("oui" if self.cfg["lyrics"] else "non"))
@@ -279,7 +294,8 @@ class DisplayApp:
     def _step(self, dt: float) -> bool:
         snap = self.media.poll()
         self.ctrl.auto_delay_s = self.cfg["auto_delay_s"]
-        target = self.ctrl.scene(self.cfg["mode"], snap.state, time.monotonic())
+        target = self.ctrl.scene(self.cfg["mode"], snap.state, time.monotonic(),
+                                 idle=self.cfg["auto_idle"], video=self.video_scene.available)
         music = self.scenes[modes.MUSIC]
         music.set_media(snap, self.cfg["lyrics"])
 
@@ -287,6 +303,7 @@ class DisplayApp:
         if target != self.current:
             if self.current is not None:
                 self.fader.start(self.square)
+                self.scenes[self.current].leave()
             self.current = target
             self.scenes[target].enter()
             force = True
@@ -345,6 +362,7 @@ class DisplayApp:
             self.cfg.save()
         self.control.stop()
         self.media.close()
+        self.video_scene.stop()
 
 
 def main(argv=None) -> None:
