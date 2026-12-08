@@ -188,3 +188,35 @@ def test_upload_without_ffmpeg(running, monkeypatch):
     monkeypatch.setattr(videos, "ffmpeg_available", lambda: False)
     r = web.post("/api/videos?name=a.mov", data=b"x", content_type="application/octet-stream")
     assert r.status_code == 503
+
+
+def test_clock_label_on_video(tmp_path):
+    import pygame
+    from datetime import datetime
+
+    from enceinte.display.scenes.video import VideoScene
+
+    pygame.display.init()
+    pygame.font.init()
+    scene = VideoScene(300, videos.Library(tmp_path, size=300))
+    scene._stream = None
+    assert scene.update(datetime(2026, 12, 8, 15, 42), 0)       # première heure
+    assert scene._label == "3:42 p.m."
+    scene._drawn_message = True
+    assert not scene.update(datetime(2026, 12, 8, 15, 42, 30), 0)  # même minute
+    assert scene.update(datetime(2026, 12, 8, 15, 43), 0)          # minute suivante
+    scene._message = None
+    surf = pygame.Surface((300, 300))
+    scene.draw(surf)
+    # du texte clair en bas, sur une image noire
+    bottom = pygame.surfarray.array3d(surf)[:, 260:290]
+    assert bottom.max() > 200
+    scene.set_clock(False)
+    scene.draw(surf)
+    assert pygame.surfarray.array3d(surf)[:, 260:290].max() < 10
+
+
+def test_config_video_clock(tmp_path):
+    cfg = Config(tmp_path / "c.json")
+    assert cfg["video_clock"] is True
+    assert cfg.update(video_clock=0)["video_clock"] is False

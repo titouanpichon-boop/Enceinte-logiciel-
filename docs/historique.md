@@ -82,6 +82,9 @@ d'écran).
   lecture, donc sans reconversion.
 - Lecture : ffmpeg dans un processus séparé, images brutes lues au rythme
   de la vidéo ; arrêté quand la vidéo n'est pas affichée.
+- Ensuite : **heure en petit en bas de la vidéo** (même ligne et même
+  police que l'écran de l'heure, en blanc avec ombre et dégradé sombre),
+  désactivable (« Heure en bas de la vidéo », réglage `video_clock`).
 - Mesures sur PC : décodage ≈ 4 ms par image ; sur le Pi, à confirmer avec
   `tools/bench.py` (lignes « Vidéo »). Durée de conversion sur le Pi
   inconnue (probablement plusieurs minutes pour une vidéo 4K).

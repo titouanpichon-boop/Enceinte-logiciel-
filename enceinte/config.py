@@ -30,6 +30,7 @@ DEFAULTS: dict = {
     "video": None,            # vidéo choisie (identifiant, voir enceinte/videos.py)
     "video_pos": 50,          # cadrage de la vidéo dans le carré, 0..100 (50 = centre)
     "auto_idle": "clock",     # mode Auto sans musique : clock (heure) ou video
+    "video_clock": True,      # heure en petit en bas de la vidéo
     "square": {               # zone carrée affichée sur l'écran
         "size": 600,
         "x": None,            # None = centré horizontalement
@@ -97,6 +98,7 @@ def validate(cfg: dict) -> dict:
         cfg["video_pos"] = max(0, min(100, int(cfg["video_pos"])))
     except (TypeError, ValueError):
         cfg["video_pos"] = DEFAULTS["video_pos"]
+    cfg["video_clock"] = bool(cfg["video_clock"])
     if cfg["auto_idle"] not in AUTO_IDLE:
         cfg["auto_idle"] = DEFAULTS["auto_idle"]
     sq = cfg["square"]

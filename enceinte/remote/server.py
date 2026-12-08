@@ -13,7 +13,8 @@ API :
   GET  /api/videos/<id>/thumb  vignette JPEG
 
 Réglages vidéo (POST /api/settings) : "video" (identifiant ou null),
-"video_pos" (cadrage 0..100), "auto_idle" ("clock" ou "video"), et le mode
+"video_pos" (cadrage 0..100), "auto_idle" ("clock" ou "video"),
+"video_clock" (heure en bas de la vidéo, true/false), et le mode
 "video".
 
 Si l'écran ne répond pas, les réglages sont écrits directement dans le
@@ -35,7 +36,7 @@ from ..config import Config, MODES
 
 STATIC = Path(__file__).resolve().parent / "static"
 SETTABLE = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
-            "video", "video_pos", "auto_idle"}
+            "video", "video_pos", "auto_idle", "video_clock"}
 MAX_UPLOAD = 1 << 30   # 1 Go
 
 

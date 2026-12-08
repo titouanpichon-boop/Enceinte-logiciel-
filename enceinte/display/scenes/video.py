@@ -14,11 +14,15 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import pygame
 
-from ... import videos
+from ... import timeutil, videos
 from .. import fonts
+from ..watch import face
 from .base import Scene
+
+CLOCK_COLOR = (246, 244, 240)
 
 
 class VideoStream:
@@ -116,6 +120,34 @@ class VideoScene(Scene):
         self._message: str | None = None
         self._drawn_message = False
         self._ffmpeg = videos.ffmpeg_available()
+        self.show_clock = True
+        self._label: str | None = None
+        self._label_surf: tuple[pygame.Surface, pygame.Surface] | None = None
+        self._shade = self._make_shade(size)
+
+    @staticmethod
+    def _make_shade(S: int) -> pygame.Surface:
+        """Dégradé sombre discret en bas, pour que l'heure reste lisible."""
+        h = int(S * 0.24)
+        t = np.linspace(0, 1, h)
+        alpha = (110 * t ** 1.6).astype(np.uint8)
+        surf = pygame.Surface((S, h), pygame.SRCALPHA)
+        surf.fill((0, 0, 0, 0))
+        a = pygame.surfarray.pixels_alpha(surf)
+        a[:, :] = alpha[None, :]
+        del a
+        return surf
+
+    def set_clock(self, show: bool) -> None:
+        self.show_clock = bool(show)
+
+    def _render_label(self, label: str) -> None:
+        font = fonts.get("rounded", int(self.size * 0.054))
+        shadow = font.render(label, True, (0, 0, 0))
+        shadow.set_alpha(140)
+        text = font.render(label, True, CLOCK_COLOR)
+        text.set_alpha(235)
+        self._label, self._label_surf = label, (shadow, text)
 
     # -- choix de la vidéo ---------------------------------------------------
     def configure(self, video_id: str | None, pos: int) -> None:
@@ -165,6 +197,15 @@ class VideoScene(Scene):
         self.stop()
 
     def update(self, now, dt: float) -> bool:
+        label_changed = False
+        if self.show_clock and now is not None:
+            label = timeutil.short_label(now.hour, now.minute)
+            if label != self._label:
+                self._render_label(label)
+                label_changed = True
+        return self._update_frame() or label_changed
+
+    def _update_frame(self) -> bool:
         s = self._stream
         if s is None:
             if not self._drawn_message:
@@ -195,3 +236,10 @@ class VideoScene(Scene):
             surf.blit(txt, txt.get_rect(center=(S / 2, S / 2)))
             return
         surf.blit(self._surf, (0, 0))
+        if self.show_clock and self._label_surf:
+            S = self.size
+            surf.blit(self._shade, (0, S - self._shade.get_height()))
+            shadow, text = self._label_surf
+            cx, cy = S / 2, S / 2 * (1 + face.LABEL_Y)
+            surf.blit(shadow, shadow.get_rect(center=(cx + 1, cy + 2)))
+            surf.blit(text, text.get_rect(center=(cx, cy)))

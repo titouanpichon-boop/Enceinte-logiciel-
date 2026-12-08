@@ -278,7 +278,10 @@ le son (le son reste celui de la musique Bluetooth).
 4. **Cadrage** : une vidéo en portrait ou en paysage ne tient pas dans un
    carré ; le curseur choisit la partie montrée (haut, centre, bas).
    L'aperçu de la vignette suit le curseur, l'écran change au lâcher.
-5. **Mode Auto : vidéo au lieu de l'heure** : en mode Auto, la vidéo
+5. **Heure en bas de la vidéo** (activé par défaut) : la petite ligne de
+   l'écran de l'heure (« 3:42 p.m. ») s'affiche en bas de la vidéo, en
+   blanc, avec une ombre et un léger dégradé sombre pour rester lisible.
+6. **Mode Auto : vidéo au lieu de l'heure** : en mode Auto, la vidéo
    remplace l'heure quand la musique s'arrête.
 
 Ce que fait la conversion (ffmpeg, une seule fois) : image réduite à 600 px
@@ -372,7 +375,7 @@ d'écritures.
 ```json
 { "mode": "auto", "lyrics": true, "brightness": 100, "auto_delay_s": 10,
   "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
-  "video": null, "video_pos": 50, "auto_idle": "clock",
+  "video": null, "video_pos": 50, "auto_idle": "clock", "video_clock": true,
   "square": { "size": 600, "x": null, "y": null } }
 ```
 

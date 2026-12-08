@@ -45,7 +45,7 @@ TOAST_S = 1.6
 TAP_DEBOUNCE_S = 0.5
 SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
 REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
-               "video", "video_pos", "auto_idle"}
+               "video", "video_pos", "auto_idle", "video_clock"}
 
 
 def parse_args(argv=None):
@@ -145,6 +145,7 @@ class DisplayApp:
             modes.VIDEO: VideoScene(S, Library(args.videos, size=S)),
         }
         self.video_scene.configure(self.cfg["video"], self.cfg["video_pos"])
+        self.video_scene.set_clock(self.cfg["video_clock"])
         self.scenes[modes.CLOCK].prepare(self.clock_src.now().hour)
         self.current: str | None = None
         self.fader = Fader(S)
@@ -186,6 +187,9 @@ class DisplayApp:
             self.scenes[modes.CLOCK].set_colors(after["tile_color"], after["bg_color"])
         if (after["video"], after["video_pos"]) != (before["video"], before["video_pos"]):
             self.video_scene.configure(after["video"], after["video_pos"])
+        if after["video_clock"] != before["video_clock"]:
+            self.video_scene.set_clock(after["video_clock"])
+            self._force = True
         if after["brightness"] != before["brightness"]:
             self._apply_backlight()
             self._force = True

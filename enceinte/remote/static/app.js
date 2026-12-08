@@ -185,6 +185,7 @@ function render() {
   setRange($("video-pos"), $("pos-val"), s.video_pos, "");
   $("pos-val").textContent = posLabel(Number($("video-pos").value));
   if (!busy.has("auto-idle")) $("auto-idle").checked = s.auto_idle === "video";
+  $("video-clock").checked = s.video_clock !== false;
   renderVideos();
   for (const b of $("presets").children) {
     const p = PRESETS[b.dataset.i];
@@ -315,6 +316,7 @@ function bind() {
     b.addEventListener("click", () => send({ mode: b.dataset.mode }, true));
   }
   $("lyrics").addEventListener("change", (e) => send({ lyrics: e.target.checked }, true));
+  $("video-clock").addEventListener("change", (e) => send({ video_clock: e.target.checked }, true));
   $("auto-idle").addEventListener("change", (e) => send({ auto_idle: e.target.checked ? "video" : "clock" }, true));
   $("video-file").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
@@ -375,7 +377,7 @@ function installHint() {
 
 // valeurs par défaut le temps de la première réponse
 state = { mode: "auto", lyrics: true, brightness: 100, auto_delay_s: 10,
-          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock",
+          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock", video_clock: true,
           scene: null, player: null, time: null };
 bind();
 render();
