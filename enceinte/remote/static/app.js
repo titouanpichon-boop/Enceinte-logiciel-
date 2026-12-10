@@ -104,6 +104,15 @@ async function loadVideos() {
   } catch (e) { /* réessayé au prochain tour */ }
 }
 
+// envoi d'une ou plusieurs vidéos, l'une après l'autre
+const uploadQueue = [];
+function enqueueUploads(files) {
+  for (const f of files) {
+    if (f.type.startsWith("video/") || /\.(mov|mp4|m4v|webm|mkv|avi|gif)$/i.test(f.name)) uploadQueue.push(f);
+  }
+  if (!uploading && uploadQueue.length) upload(uploadQueue.shift());
+}
+
 function upload(file) {
   // XMLHttpRequest plutôt que fetch : donne la progression de l'envoi
   uploading = true;
@@ -127,6 +136,7 @@ function upload(file) {
       $("upload").hidden = true;
     }
     loadVideos();
+    if (uploadQueue.length) upload(uploadQueue.shift());
   };
   xhr.onload = () => {
     let err = null;
@@ -319,8 +329,29 @@ function bind() {
   $("video-clock").addEventListener("change", (e) => send({ video_clock: e.target.checked }, true));
   $("auto-idle").addEventListener("change", (e) => send({ auto_idle: e.target.checked ? "video" : "clock" }, true));
   $("video-file").addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (f && !uploading) upload(f);
+    enqueueUploads([...(e.target.files || [])]);
+  });
+  // ordinateur : glisser-déposer des vidéos n'importe où sur la page
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  document.addEventListener("dragenter", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (dragDepth++ === 0) {
+      document.body.classList.add("dragging");
+      $("videos-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+  document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener("dragleave", () => {
+    if (dragDepth > 0 && --dragDepth === 0) document.body.classList.remove("dragging");
+  });
+  document.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove("dragging");
+    enqueueUploads([...e.dataTransfer.files]);
   });
 
   for (const [id, key] of [["brightness", "brightness"], ["delay", "auto_delay_s"]]) {
@@ -367,11 +398,18 @@ function installHint() {
   const standalone = window.navigator.standalone
     || window.matchMedia("(display-mode: standalone)").matches;
   if (standalone) return;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const ua = navigator.userAgent;
   const el = $("install");
-  el.textContent = ios
-    ? "Pour l'installer comme une appli : touchez Partager, puis « Sur l'écran d'accueil »."
-    : "Pour l'installer comme une appli : menu ⋮, puis « Ajouter à l'écran d'accueil ».";
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    el.textContent = "Pour l'installer comme une appli : touchez Partager, puis « Sur l'écran d'accueil ».";
+  } else if (/Android/.test(ua)) {
+    el.textContent = "Pour l'installer comme une appli : menu ⋮, puis « Ajouter à l'écran d'accueil ».";
+  } else if (/Edg\//.test(ua)) {
+    el.textContent = "Astuce : menu … › Applications › « Installer ce site en tant qu'application » "
+      + "pour l'ouvrir dans sa propre fenêtre, et Ctrl+D pour l'ajouter aux favoris.";
+  } else {
+    el.textContent = "Astuce : Ctrl+D pour l'ajouter aux favoris.";
+  }
   el.hidden = false;
 }
 

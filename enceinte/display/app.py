@@ -9,8 +9,9 @@ S arrêt · M mode suivant · V vidéo · L paroles oui/non · +/- luminosité �
 Échap/Q quitter.
 Appui (tactile ou clic) sur l'écran : mode suivant.
 
-La télécommande (service web séparé) pilote l'écran par un socket Unix
-(voir enceinte/control.py) ; les changements sont appliqués dans la boucle.
+La télécommande (service web séparé) pilote l'écran par un socket Unix, ou
+une connexion TCP locale sous Windows (voir enceinte/control.py) ; les
+changements sont appliqués dans la boucle.
 """
 from __future__ import annotations
 

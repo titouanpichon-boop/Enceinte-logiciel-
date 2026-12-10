@@ -15,6 +15,8 @@ import socketserver
 import threading
 from pathlib import Path
 
+from ..control import resolve
+
 
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self):
@@ -28,18 +30,28 @@ class _Handler(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps(reply).encode("utf-8") + b"\n")
 
 
-class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+if hasattr(socketserver, "UnixStreamServer"):
+    class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+else:   # Windows
+    _UnixServer = None  # type: ignore[assignment,misc]
+
+
+class _TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
+    allow_reuse_address = True
 
 
 class ControlServer:
-    def __init__(self, path: Path):
-        self.path = Path(path)
+    def __init__(self, path):
+        self.addr = resolve(path)
+        self.path = self.addr if isinstance(self.addr, Path) else None
+        self.port: int | None = None
         self._pending: queue.Queue = queue.Queue()
         self._lock = threading.Lock()
         self._state: dict = {}
         self._cover: tuple[str, bytes] | None = None
-        self._srv: _UnixServer | None = None
+        self._srv = None
 
     # -- côté boucle d'affichage --------------------------------------------
     def publish(self, state: dict, cover: bytes | None) -> None:
@@ -89,21 +101,26 @@ class ControlServer:
 
     # -- cycle de vie --------------------------------------------------------
     def start(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            self.path.unlink()   # socket restant d'un ancien lancement
-        except FileNotFoundError:
-            pass
-        self._srv = _UnixServer(str(self.path), _Handler)
+        if self.path is None:   # TCP local (Windows) : jamais joignable depuis le réseau
+            self._srv = _TCPServer(self.addr, _Handler)
+            self.port = self._srv.server_address[1]
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                self.path.unlink()   # socket restant d'un ancien lancement
+            except FileNotFoundError:
+                pass
+            self._srv = _UnixServer(str(self.path), _Handler)
+            os.chmod(self.path, 0o660)
         self._srv.owner = self  # type: ignore[attr-defined]
-        os.chmod(self.path, 0o660)
         threading.Thread(target=self._srv.serve_forever, name="control", daemon=True).start()
 
     def stop(self) -> None:
         if self._srv:
             self._srv.shutdown()
             self._srv.server_close()
-            try:
-                self.path.unlink()
-            except FileNotFoundError:
-                pass
+            if self.path is not None:
+                try:
+                    self.path.unlink()
+                except FileNotFoundError:
+                    pass

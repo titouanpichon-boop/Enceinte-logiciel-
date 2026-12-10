@@ -89,6 +89,23 @@ d'écran).
   `tools/bench.py` (lignes « Vidéo »). Durée de conversion sur le Pi
   inconnue (probablement plusieurs minutes pour une vidéo 4K).
 
+## PC Windows 11 (10 décembre 2026)
+
+Demande : pouvoir aller sur le site et travailler depuis un PC Windows 11.
+
+- Télécommande adaptée aux grands écrans : deux colonnes (vidéos à droite),
+  survol à la souris, focus clavier visible, glisser-déposer de plusieurs
+  vidéos, astuce d'installation pour Edge. Sur téléphone, rien ne change.
+- Simulation complète sur PC : `tools/pc.py` (écran + télécommande sur
+  localhost:8080, navigateur ouvert) et `lancer-sur-pc.bat` (double-clic,
+  installe les modules Python la première fois).
+- Compatibilité Windows : canal écran ↔ télécommande en TCP local
+  (127.0.0.1:8765) car Python n'y a pas de socket Unix ; sorties de ffmpeg
+  lues en UTF-8 ; suppression d'une vidéo en cours de lecture réessayée
+  (fichier verrouillé sous Windows).
+- Non essayé sur un vrai Windows : mode TCP testé sous Linux en simulant
+  l'absence de socket Unix.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

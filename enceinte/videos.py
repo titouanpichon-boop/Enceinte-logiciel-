@@ -75,7 +75,7 @@ def probe(path: Path) -> dict:
          "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate:"
          "stream_side_data=rotation:stream_tags=rotate:format=duration",
          "-of", "json", str(path)],
-        capture_output=True, text=True, timeout=60)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if out.returncode != 0:
         raise ValueError("fichier vidéo illisible")
     data = json.loads(out.stdout or "{}")
@@ -137,7 +137,7 @@ def detect_bars(path: Path, w: int, h: int) -> list[int] | None:
         out = subprocess.run(
             ["ffmpeg", "-nostdin", "-i", str(path), "-an",
              "-vf", "cropdetect=limit=20:round=2:reset=0", "-f", "null", "-"],
-            capture_output=True, text=True, timeout=300)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     except (OSError, subprocess.SubprocessError):
         return None
     found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", out.stderr)
@@ -258,9 +258,30 @@ class Library:
             self._meta_path(vid).unlink(missing_ok=True)
         if self._current == vid and self._proc:
             self._proc.kill()   # conversion en cours : arrêtée
+        left = []
         for ext in ("src", "mp4", "jpg", "tmp.mp4"):
-            (self.root / f"{vid}.{ext}").unlink(missing_ok=True)
+            p = self.root / f"{vid}.{ext}"
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:   # Windows : fichier encore ouvert (lecture en cours)
+                left.append(p)
+        if left:
+            threading.Thread(target=self._unlink_later, args=(left,), daemon=True).start()
         return True
+
+    @staticmethod
+    def _unlink_later(paths: list, tries: int = 30) -> None:
+        """Réessaie pendant ~30 s : l'écran lâche la vidéo dans les 2 s."""
+        for _ in range(tries):
+            time.sleep(1)
+            for p in list(paths):
+                try:
+                    p.unlink(missing_ok=True)
+                    paths.remove(p)
+                except OSError:
+                    pass
+            if not paths:
+                return
 
     def rename(self, vid: str, name: str) -> dict | None:
         return self._update(vid, name=clean_name(name))
@@ -345,7 +366,7 @@ class Library:
             if shutil.which("nice"):
                 cmd = ["nice", "-n", "15"] + cmd
             self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                          text=True)
+                                          text=True, encoding="utf-8", errors="replace")
             last = 0.0
             for line in self._proc.stdout:   # type: ignore[union-attr]
                 key, _, val = line.strip().partition("=")

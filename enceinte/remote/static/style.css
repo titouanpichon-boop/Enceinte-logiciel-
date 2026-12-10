@@ -19,6 +19,41 @@ body {
   -webkit-user-select: none; user-select: none;
 }
 main { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
+.col { display: contents; }                 /* téléphone : une seule colonne */
+.col > .colors-card { order: 2; }           /* … avec les couleurs tout en bas */
+.install { order: 3; }
+
+/* Ordinateur (Windows, Mac) et tablette en largeur : deux colonnes */
+@media (min-width: 900px) {
+  main { max-width: 1080px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  header, .install { grid-column: 1 / -1; }
+  .col { display: grid; gap: 18px; }
+  .col > .colors-card { order: 0; }
+  .video-list { grid-template-columns: repeat(4, 1fr); }
+}
+@media (min-width: 1300px) { main { max-width: 1240px; } }
+
+.mouse-only { display: none; }
+
+/* Souris : survol, curseur, focus clavier visible */
+@media (hover: hover) and (pointer: fine) {
+  .modes button:hover { border-color: #4a4a55; background: #2c2c33; }
+  .modes button[aria-pressed="true"]:hover { background: #e0384a; border-color: #e0384a; }
+  .presets button:hover { border-color: rgba(255,255,255,.45); }
+  .add:hover { background: #34343c; }
+  .vtile:hover { border-color: rgba(255,255,255,.45); }
+  .vdel { opacity: 0; transition: opacity .15s; }
+  .vwrap:hover .vdel, .vdel:focus-visible { opacity: 1; }
+  body { -webkit-user-select: auto; user-select: auto; }
+  .touch-only { display: none; }
+  .mouse-only { display: inline; }
+}
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.add:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
+#videos-card { position: relative; }
+.drop-hint { display: none; position: absolute; inset: 0; border-radius: var(--radius); border: 2px dashed #fff;
+             background: rgba(17,17,20,.85); place-items: center; font-size: 17px; font-weight: 650; z-index: 2; }
+body.dragging .drop-hint { display: grid; }
 
 header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
 h1 { font-size: 22px; font-weight: 750; letter-spacing: -.01em; margin: 0; }
