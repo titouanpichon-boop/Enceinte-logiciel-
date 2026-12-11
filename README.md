@@ -163,6 +163,44 @@ python3 tools/bench.py        # temps de calcul et mémoire de l'écran
 
 ## Sur un PC Windows 11
 
+### Simuler l'enceinte sur le PC (sans le Pi)
+
+Une fenêtre montre l'écran de l'enceinte (avec un faux lecteur de musique)
+et la télécommande s'ouvre dans le navigateur, sur http://localhost:8080.
+On peut tout essayer : modes, couleurs, luminosité, vidéos.
+
+**Installation : une seule commande.** Clic droit sur le menu Démarrer →
+**Terminal**, coller cette ligne, puis Entrée :
+
+```powershell
+irm https://raw.githubusercontent.com/titouanpichon-boop/Enceinte-logiciel-/HEAD/simulateur.ps1 | iex
+```
+
+Le script installe ce qui manque (Python 3.13 et ffmpeg, par winget, sans
+droits administrateur), télécharge le logiciel, crée l'icône **Enceinte
+(simulation)** sur le Bureau et dans le menu Démarrer, puis lance la
+simulation. Compter 3 à 5 minutes la première fois.
+
+**Ensuite** : double-clic sur l'icône **Enceinte (simulation)** du Bureau.
+Pour récupérer une nouvelle version : menu Démarrer → **Enceinte - mettre à
+jour** (ou relancer la même commande). Les réglages et les vidéos du PC sont
+gardés à part (`%LOCALAPPDATA%\Enceinte\donnees`) : une mise à jour ne les
+efface pas.
+
+Fermer la fenêtre de l'écran arrête tout. Si la simulation ne démarre pas,
+un message s'affiche ; le détail est dans
+`%LOCALAPPDATA%\Enceinte\donnees\journal.txt`.
+
+Autre possibilité, avec le dossier déjà téléchargé (bouton **Code** →
+**Download ZIP** sur GitHub, puis Extraire tout) : double-clic sur
+**`lancer-sur-pc.bat`**, qui fait la même chose depuis ce dossier.
+
+Options (dans le Terminal) :
+`%LOCALAPPDATA%\Enceinte\python\Scripts\python.exe %LOCALAPPDATA%\Enceinte\logiciel\tools\pc.py`
+suivi de `--lan` (télécommande joignable depuis le téléphone sur le même
+Wi-Fi ; Windows demande d'autoriser Python dans le pare-feu), `--online`
+(vraies pochettes et paroles), `--time 9:58 --speed 120` (heure accélérée).
+
 ### Ouvrir la télécommande de l'enceinte
 
 Dans Edge ou Chrome, sur un PC connecté au **même Wi-Fi** (ou au même box
@@ -176,40 +214,6 @@ fichiers n'importe où sur la page : elles sont envoyées l'une après
 l'autre. Dans Edge : menu **…** → **Applications** → **Installer ce site en
 tant qu'application** pour l'avoir dans sa propre fenêtre, épinglée à la
 barre des tâches.
-
-### Faire tourner l'enceinte simulée (sans le Pi)
-
-Tout le logiciel tourne aussi sur le PC : une fenêtre montre l'écran de
-l'enceinte (avec un faux lecteur de musique) et la télécommande s'ouvre dans
-le navigateur, sur http://localhost:8080. Pratique pour essayer les
-réglages et les vidéos avant d'avoir monté l'enceinte.
-
-Une seule fois :
-
-1. Installer **Python 3.13** depuis https://www.python.org/downloads/ ; à
-   la première page de l'installation, cocher **Add python.exe to PATH**.
-2. Pour les vidéos, installer **ffmpeg** : ouvrir le *Terminal* (clic droit
-   sur le menu Démarrer → Terminal) et taper
-   `winget install Gyan.FFmpeg`, puis fermer le Terminal.
-3. Récupérer le logiciel : sur la page GitHub du dépôt, bouton **Code** →
-   **Download ZIP**, puis extraire le dossier (clic droit → Extraire
-   tout). Ou, avec Git : `git clone` de l'adresse du dépôt (voir
-   l'installation sur le Pi).
-
-Ensuite : double-cliquer sur **`lancer-sur-pc.bat`** dans le dossier. La
-première fois, il installe les modules Python (pygame, numpy, Flask,
-waitress), ce qui prend une minute. Si Windows affiche « Windows a protégé
-votre ordinateur », cliquer sur *Informations complémentaires* → *Exécuter
-quand même*.
-
-Fermer la fenêtre de l'écran arrête tout. Options (dans le Terminal, depuis
-le dossier) : `py tools\pc.py --lan` rend la télécommande joignable depuis
-le téléphone sur le même Wi-Fi (Windows demande alors d'autoriser Python
-dans le pare-feu) ; `--online` pour les vraies pochettes et paroles ;
-`--time 9:58 --speed 120` pour l'heure accélérée.
-
-Les réglages et les vidéos du PC sont gardés dans le dossier `data\` ; ils
-sont indépendants de ceux de l'enceinte.
 
 Sous Windows, l'écran et la télécommande communiquent par une connexion
 locale (127.0.0.1, port 8765) au lieu du socket Unix utilisé sur le Pi.
@@ -462,7 +466,9 @@ tools/animate.py     GIF du défilement des paroles
 tools/make_icons.py  icônes de la télécommande (mosaïque bombée)
 tools/bench.py       mesures de performance (à lancer sur le Pi)
 tools/pc.py          simulation complète sur PC (Windows, Mac, Linux)
-lancer-sur-pc.bat    lanceur Windows (double-clic)
+simulateur.ps1       installation de la simulation sous Windows (une commande)
+lancer-sur-pc.bat    même chose depuis un dossier téléchargé (double-clic)
+tools/windows/       icône Windows
 system/              install.sh, diag.sh, services systemd, configs BlueZ/ALSA
 tests/               tests (pytest)
 ```

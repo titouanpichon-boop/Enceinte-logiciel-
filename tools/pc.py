@@ -1,7 +1,10 @@
 """Simulation complète sur PC (Windows 11, macOS, Linux) : écran + télécommande.
 
-  python tools/pc.py              (Windows : py tools\\pc.py, ou double-clic sur
-                                   lancer-sur-pc.bat)
+  python tools/pc.py
+
+Sous Windows, le plus simple est le script simulateur.ps1 (une commande à
+coller, voir le README) : il installe tout et crée l'icône « Enceinte
+(simulation) » sur le Bureau, qui lance ce fichier.
 
 Ouvre la fenêtre de l'écran (1024 × 600, faux lecteur de musique), démarre la
 télécommande sur http://localhost:8080 et l'ouvre dans le navigateur. Les
@@ -15,13 +18,59 @@ même Wi-Fi) · --no-browser · --online (vraies pochettes et paroles) ·
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 import threading
+import traceback
 import webbrowser
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+WINDOWS = os.name == "nt"
+
+
+def data_dir() -> Path:
+    """Réglages, vidéos et cache de la simulation. Sous Windows, hors du dossier
+    du logiciel (%LOCALAPPDATA%\\Enceinte\\donnees) : une mise à jour ne les
+    efface pas."""
+    if WINDOWS and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "Enceinte" / "donnees"
+    return ROOT / "data"
+
+
+def setup_environment(data: Path) -> None:
+    data.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("ENCEINTE_CONFIG", str(data / "config.json"))
+    os.environ.setdefault("ENCEINTE_CACHE", str(data / "cache"))
+    os.environ.setdefault("ENCEINTE_VIDEOS", str(data / "videos"))
+    if WINDOWS:   # ffmpeg installé par winget, même si le PATH n'est pas encore à jour
+        links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links"
+        if links.is_dir() and str(links) not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(links)
+    if sys.stdout is None or sys.stderr is None:   # lancé sans console (pythonw)
+        log = open(data / "journal.txt", "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or log
+        sys.stderr = sys.stderr or log
+
+
+def already_running(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def show_error(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+    if WINDOWS:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, "Enceinte (simulation)", 0x10)
+        except Exception:
+            pass
 
 
 def local_ip() -> str:
@@ -43,6 +92,15 @@ def main(argv=None) -> None:
     p.add_argument("--speed", default=None)
     args = p.parse_args(argv)
 
+    data = data_dir()
+    setup_environment(data)
+    url = f"http://localhost:{args.port}"
+    if already_running(args.port):   # déjà lancée : on montre juste la télécommande
+        print(f"La simulation tourne déjà : {url}")
+        if not args.no_browser:
+            webbrowser.open(url)
+        return
+
     from enceinte import videos
     from enceinte.display.app import DisplayApp, parse_args
     from enceinte.remote.server import MAX_UPLOAD, create_app
@@ -58,7 +116,6 @@ def main(argv=None) -> None:
     web = create_app()
 
     host = "0.0.0.0" if args.lan else "127.0.0.1"
-    url = f"http://localhost:{args.port}"
 
     def serve():
         try:
@@ -82,4 +139,13 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        traceback.print_exc()
+        show_error("La simulation n'a pas pu démarrer.\n\n"
+                   + traceback.format_exc(limit=3)
+                   + f"\nJournal : {data_dir() / 'journal.txt'}")
+        sys.exit(1)

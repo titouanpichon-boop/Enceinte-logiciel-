@@ -59,7 +59,8 @@ class VideoStream:
             cmd, fps, S = self._command()
             frame_bytes = S * S * 3
             self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, bufsize=0)
+                                          stderr=subprocess.DEVNULL, bufsize=0,
+                                          creationflags=videos.NO_WINDOW)
             pipe = self._proc.stdout
             period = 1.0 / fps
             t_next = time.monotonic()

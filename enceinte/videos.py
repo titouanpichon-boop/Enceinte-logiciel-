@@ -40,6 +40,8 @@ MAX_FPS = 30
 MAX_SECONDS = 600            # 10 minutes au plus
 MIN_FREE_BYTES = 300 << 20   # place à garder libre sur la carte SD
 QUEUED, CONVERTING, READY, ERROR = "queued", "converting", "ready", "error"
+# Windows : pas de fenêtre noire pour chaque appel à ffmpeg
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def videos_dir() -> Path:
@@ -75,7 +77,8 @@ def probe(path: Path) -> dict:
          "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate:"
          "stream_side_data=rotation:stream_tags=rotate:format=duration",
          "-of", "json", str(path)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=NO_WINDOW, timeout=60)
     if out.returncode != 0:
         raise ValueError("fichier vidéo illisible")
     data = json.loads(out.stdout or "{}")
@@ -137,7 +140,8 @@ def detect_bars(path: Path, w: int, h: int) -> list[int] | None:
         out = subprocess.run(
             ["ffmpeg", "-nostdin", "-i", str(path), "-an",
              "-vf", "cropdetect=limit=20:round=2:reset=0", "-f", "null", "-"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=NO_WINDOW, timeout=300)
     except (OSError, subprocess.SubprocessError):
         return None
     found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", out.stderr)
@@ -366,7 +370,8 @@ class Library:
             if shutil.which("nice"):
                 cmd = ["nice", "-n", "15"] + cmd
             self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                          text=True, encoding="utf-8", errors="replace")
+                                          text=True, encoding="utf-8", errors="replace",
+                                          creationflags=NO_WINDOW)
             last = 0.0
             for line in self._proc.stdout:   # type: ignore[union-attr]
                 key, _, val = line.strip().partition("=")
@@ -405,4 +410,4 @@ class Library:
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", at, "-i", str(video),
                         "-frames:v", "1", "-vf", vf, "-q:v", "4",
                         str(self.root / f"{vid}.jpg")],
-                       capture_output=True, timeout=60)
+                       capture_output=True, timeout=60, creationflags=NO_WINDOW)

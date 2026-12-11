@@ -106,6 +106,24 @@ Demande : pouvoir aller sur le site et travailler depuis un PC Windows 11.
 - Non essayé sur un vrai Windows : mode TCP testé sous Linux en simulant
   l'absence de socket Unix.
 
+## Simulation plus simple sous Windows (11 décembre 2026)
+
+Pas encore d'enceinte : tout se fait sur le PC. Demande : rendre la
+simulation plus simple à lancer.
+
+- `simulateur.ps1` : une commande à coller dans le Terminal
+  (`irm …/simulateur.ps1 | iex`). Installe Python 3.13 et ffmpeg par
+  winget si besoin, télécharge le logiciel dans `%LOCALAPPDATA%\Enceinte`,
+  prépare un Python dédié, crée l'icône « Enceinte (simulation) » (Bureau
+  et menu Démarrer) et « Enceinte - mettre à jour », puis lance.
+- Lancement par l'icône sans console : pas de fenêtre noire pour ffmpeg,
+  journal dans `donnees\journal.txt`, message d'erreur à l'écran, second
+  lancement = simple ouverture de la télécommande.
+- Données de la simulation hors du dossier du logiciel (conservées aux
+  mises à jour).
+- Script non essayé sur un vrai Windows (pas de PowerShell disponible
+  ici) : à valider au premier lancement.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour
