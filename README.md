@@ -23,6 +23,7 @@ Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
 ## Installation sur le Raspberry Pi
 
 Matériel visé : Raspberry Pi Zero 2 W, écran Waveshare 7" HDMI 1024×600
+**posé en hauteur** (affichage 600×1024)
 tactile (HDMI + USB pour le tactile), DAC I2S, ampli WONDOM JAB4.
 
 ### 1. Préparer la carte SD
@@ -223,11 +224,11 @@ locale (127.0.0.1, port 8765) au lieu du socket Unix utilisé sur le Pi.
 ```bash
 python3 tools/pc.py                                  # tout-en-un : écran + télécommande (localhost:8080)
 pip install -r requirements-dev.txt
-python3 -m enceinte.display --dev                    # fenêtre 1024×600 + faux lecteur
+python3 -m enceinte.display --dev                    # fenêtre 600×1024 (réduite si besoin) + faux lecteur
 python3 -m enceinte.display --dev --time 9:58 --speed 120   # heure accélérée
 python3 -m enceinte.display --dev --online           # vraies pochettes/paroles en ligne
 python3 -m enceinte.remote --port 8080               # télécommande : http://localhost:8080
-python3 tools/capture.py clock --time 15:42          # capture PNG du carré
+python3 tools/capture.py clock --time 15:42          # capture PNG de l'écran (600×1024)
 python3 tools/capture.py clock --time 21:05 --color "#E2B85A" --bg "#14213D"
 python3 tools/capture.py music --track 0 --pos 33    # musique avec paroles
 python3 tools/capture.py music --track 0 --no-lyrics # musique sans paroles
@@ -255,7 +256,7 @@ titre défilant), un avec paroles en anglais.
 
 ![Écran de l'heure](docs/captures/heure-planche.png)
 
-- Fond de couleur uni sur tout le carré (rouge par défaut).
+- Fond de couleur uni sur tout l'écran (rouge par défaut).
 - Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
   tuiles aux coins arrondis, très bombées, avec une ombre douce (deux
   chiffres pour 10, 11 et 12).
@@ -321,7 +322,7 @@ Le mode Vidéo n'est proposé que si une vidéo est prête.
 
 ## L'écran vidéo
 
-Une vidéo choisie sur le téléphone s'affiche en boucle dans le carré, sans
+Une vidéo choisie sur le téléphone s'affiche en boucle sur tout l'écran, sans
 le son (le son reste celui de la musique Bluetooth).
 
 1. Dans la télécommande, carte **Vidéos**, toucher **Ajouter** et choisir
@@ -335,7 +336,8 @@ le son (le son reste celui de la musique Bluetooth).
    pour la choisir et l'afficher tout de suite (mode Vidéo). La croix la
    supprime.
 4. **Cadrage** : une vidéo en portrait ou en paysage ne tient pas dans un
-   carré ; le curseur choisit la partie montrée (haut, centre, bas).
+   écran 600×1024 ; le curseur choisit la partie montrée (haut, centre, bas).
+   Une vidéo d'iPhone filmée en hauteur remplit presque tout l'écran.
    L'aperçu de la vignette suit le curseur, l'écran change au lâcher.
 5. **Heure en bas de la vidéo** (activé par défaut) : la petite ligne de
    l'écran de l'heure (« 3:42 p.m. ») s'affiche en bas de la vidéo, en
@@ -435,14 +437,16 @@ d'écritures.
 { "mode": "auto", "lyrics": true, "brightness": 100, "auto_delay_s": 10,
   "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
   "video": null, "video_pos": 50, "auto_idle": "clock", "video_clock": true,
-  "square": { "size": 600, "x": null, "y": null } }
+  "rotation": "auto" }
 ```
 
 Cache des pochettes et des paroles : `data/cache/` sur PC,
 `/var/cache/enceinte/` sur le Pi.
 
-`square` : taille et position du carré affiché (`null` = centré), à ajuster
-selon l'ouverture de la façade.
+`rotation` : l'écran 7" (1024×600) est posé **en hauteur** ; l'image
+(600×1024) est tournée pour lui. `"auto"` suppose l'écran tourné d'un quart de
+tour dans le sens des aiguilles d'une montre ; s'il est tourné dans l'autre
+sens, mettre `270` (ou `180`, `0`).
 
 ## Organisation
 
@@ -459,9 +463,9 @@ enceinte/            code Python
   remote/            télécommande : server.py (API + PWA), static/ (HTML, CSS, JS, icônes)
 assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
-docs/captures/       captures du carré à chaque étape
+docs/captures/       captures de l'écran à chaque étape
 docs/historique.md   résumé de la discussion et des décisions
-tools/capture.py     rendu sans écran du carré en PNG
+tools/capture.py     rendu sans écran en PNG
 tools/animate.py     GIF du défilement des paroles
 tools/make_icons.py  icônes de la télécommande (mosaïque bombée)
 tools/bench.py       mesures de performance (à lancer sur le Pi)

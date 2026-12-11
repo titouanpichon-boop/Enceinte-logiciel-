@@ -24,9 +24,10 @@ def main() -> None:
     p.add_argument("--start", type=float, default=28.0)
     p.add_argument("--seconds", type=float, default=9.0)
     p.add_argument("--fps", type=int, default=15)
-    p.add_argument("--size", type=int, default=400)
+    p.add_argument("--size", default="360x614", help="largeur×hauteur du GIF")
     p.add_argument("-o", "--out", default="docs/captures/paroles.gif")
     args = p.parse_args()
+    w, h = (int(v) for v in args.size.lower().split("x"))
 
     pygame.display.init()
     pygame.font.init()
@@ -39,8 +40,8 @@ def main() -> None:
     st0 = dataclasses.replace(player.snapshot(), rate=0.0)
     cover = player.cover_bytes(st0.track)
     lyr = FakeLyrics().fetch(st0.track)
-    scene = MusicScene(args.size)
-    surf = pygame.Surface((args.size, args.size))
+    scene = MusicScene(w, h)
+    surf = pygame.Surface((w, h))
     frames = []
     dt = 1 / args.fps
     for i in range(int(args.seconds * args.fps)):

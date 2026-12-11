@@ -70,3 +70,20 @@ def test_touch_counts_once(tmp_path):
         assert app.cfg["mode"] == "auto"
     finally:
         app.close()
+
+
+def test_portrait_canvas_rotated_for_landscape_screen(tmp_path):
+    import pygame
+    app = DisplayApp(parse_args(["--dev", "--config", str(tmp_path / "c.json"),
+                                 "--socket", str(tmp_path / "s.sock")]))
+    try:
+        assert (app.w, app.h) == (600, 1024)          # écran en hauteur
+        # vrai écran 1024 × 600 posé en hauteur (tourné de 90° dans le sens horaire)
+        app.screen, app.rotation = pygame.Surface((1024, 600)), 90
+        app.canvas.fill((0, 0, 0))
+        app.canvas.fill((255, 0, 0), pygame.Rect(0, 0, 10, 10))   # coin haut gauche
+        app.present()
+        assert app.screen.get_at((2, 597))[:3] == (255, 0, 0)    # → coin bas gauche
+        assert app.screen.get_at((1020, 2))[:3] == (0, 0, 0)
+    finally:
+        app.close()

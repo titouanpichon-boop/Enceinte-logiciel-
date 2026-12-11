@@ -1,7 +1,7 @@
-"""Scène « Vidéo » : une vidéo choisie, en boucle, dans le carré.
+"""Scène « Vidéo » : une vidéo choisie, en boucle, sur tout l'écran.
 
 Le décodage est fait par ffmpeg dans un processus séparé, qui envoie des
-images brutes RGB déjà recadrées à la taille du carré. Un fil lit ces images
+images brutes RGB déjà recadrées à la taille de l'écran. Un fil lit ces images
 au rythme de la vidéo ; la boucle d'affichage reprend la plus récente. Le
 tube se remplit vite : ffmpeg attend alors qu'on lise, et ne consomme donc
 pas plus de processeur que nécessaire. ffmpeg est arrêté quand la scène
@@ -26,10 +26,10 @@ CLOCK_COLOR = (246, 244, 240)
 
 
 class VideoStream:
-    """Lecture en boucle d'un fichier vidéo, images RGB size × size."""
+    """Lecture en boucle d'un fichier vidéo, images RGB w × h."""
 
-    def __init__(self, path: Path, size: int, pos: int = 50, content=None):
-        self.path, self.size, self.pos, self.content = Path(path), size, pos, content
+    def __init__(self, path: Path, w: int, h: int, pos: int = 50, content=None):
+        self.path, self.w, self.h, self.pos, self.content = Path(path), w, h, pos, content
         self._frame: bytes | None = None
         self._seq = 0
         self._lock = threading.Lock()
@@ -41,23 +41,21 @@ class VideoStream:
 
     def _command(self) -> tuple[list[str], float, int]:
         info = videos.probe(self.path)
-        side, x, y, out = videos.crop_box(info["width"], info["height"], self.size, self.pos,
-                                         self.content)
+        cw, ch, x, y = videos.crop_rect(info["width"], info["height"], self.w, self.h,
+                                        self.pos, self.content)
         fps = info["fps"] if 0 < info["fps"] <= 60 else 30.0
-        vf = f"crop={side}:{side}:{x}:{y}"
-        if out != side:
-            vf += f",scale={out}:{out}:flags=bilinear"
-        if out != self.size:   # vidéo plus petite que le carré : agrandie
-            vf += f",scale={self.size}:{self.size}:flags=bilinear"
+        vf = f"crop={cw}:{ch}:{x}:{y}"
+        if (cw, ch) != (self.w, self.h):   # mise à la taille exacte de l'écran
+            vf += f",scale={self.w}:{self.h}:flags=bilinear"
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2",
                "-stream_loop", "-1", "-i", str(self.path), "-an",
                "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
-        return cmd, fps, self.size
+        return cmd, fps, (self.w, self.h)
 
     def _run(self) -> None:
         try:
-            cmd, fps, S = self._command()
-            frame_bytes = S * S * 3
+            cmd, fps, (W, H) = self._command()
+            frame_bytes = W * H * 3
             self._proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0,
                                           creationflags=videos.NO_WINDOW)
@@ -107,15 +105,16 @@ class VideoStream:
 
 
 class VideoScene(Scene):
-    def __init__(self, size: int, library: videos.Library | None = None):
-        super().__init__(size)
+    def __init__(self, size: int, library: videos.Library | None = None,
+                 height: int | None = None):
+        super().__init__(size, height)
         self.library = library or videos.Library(size=size)
         self.video_id: str | None = None
         self.pos = 50
         self._path: Path | None = None
         self._stream: VideoStream | None = None
         self._seq = 0
-        self._surf = pygame.Surface((size, size))
+        self._surf = pygame.Surface((self.w, self.h))
         self._surf.fill((0, 0, 0))
         self._checked = 0.0
         self._message: str | None = None
@@ -180,7 +179,7 @@ class VideoScene(Scene):
     def _start(self) -> None:
         if self._stream is None and self._path is not None:
             meta = self.library.get(self.video_id) or {}
-            self._stream = VideoStream(self._path, self.size, self.pos, meta.get("content"))
+            self._stream = VideoStream(self._path, self.w, self.h, self.pos, meta.get("content"))
             self._seq = 0
 
     def stop(self) -> None:
@@ -224,7 +223,7 @@ class VideoScene(Scene):
             return False
         self._seq = seq
         self._message = None
-        img = pygame.image.frombuffer(frame, (self.size, self.size), "RGB")
+        img = pygame.image.frombuffer(frame, (self.w, self.h), "RGB")
         self._surf.blit(img, (0, 0))
         return True
 
@@ -234,13 +233,12 @@ class VideoScene(Scene):
             surf.fill((14, 14, 16))
             txt = fonts.get("bold", int(S * 0.045)).render(self._message, True, (235, 235, 238))
             txt.set_alpha(190)
-            surf.blit(txt, txt.get_rect(center=(S / 2, S / 2)))
+            surf.blit(txt, txt.get_rect(center=(self.w / 2, self.h / 2)))
             return
         surf.blit(self._surf, (0, 0))
         if self.show_clock and self._label_surf:
-            S = self.size
-            surf.blit(self._shade, (0, S - self._shade.get_height()))
+            surf.blit(self._shade, (0, self.h - self._shade.get_height()))
             shadow, text = self._label_surf
-            cx, cy = S / 2, S / 2 * (1 + face.LABEL_Y)
+            cx, cy = self.w / 2, face.label_y(self.w, self.h)
             surf.blit(shadow, shadow.get_rect(center=(cx + 1, cy + 2)))
             surf.blit(text, text.get_rect(center=(cx, cy)))

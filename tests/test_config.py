@@ -1,6 +1,6 @@
 import json
 
-from enceinte.config import Config, DEFAULTS, square_rect
+from enceinte.config import Config, DEFAULTS, screen_rotation
 
 
 def test_defaults_when_missing(tmp_path):
@@ -20,14 +20,14 @@ def test_persistence_roundtrip(tmp_path):
 def test_invalid_values_are_repaired(tmp_path):
     p = tmp_path / "c.json"
     p.write_text(json.dumps({"mode": "disco", "brightness": 900, "auto_delay_s": "x",
-                             "square": {"size": "abc", "x": "12"}, "inconnu": 1}))
+                             "square": {"size": 600}, "rotation": "de travers",
+                             "inconnu": 1}))
     cfg = Config(p)
     assert cfg["mode"] == "auto"
     assert cfg["brightness"] == 100
     assert cfg["auto_delay_s"] == 10
-    assert cfg["square"]["size"] == 600
-    assert cfg["square"]["x"] == 12
-    assert "inconnu" not in cfg.data
+    assert cfg["rotation"] == "auto"
+    assert "inconnu" not in cfg.data and "square" not in cfg.data   # ancien réglage ignoré
 
 
 def test_corrupt_file(tmp_path):
@@ -36,11 +36,13 @@ def test_corrupt_file(tmp_path):
     assert Config(p)["mode"] == "auto"
 
 
-def test_square_centered_and_clamped():
-    cfg = {"square": {"size": 600, "x": None, "y": None}}
-    assert square_rect(cfg, 1024, 600) == (212, 0, 600, 600)
-    cfg = {"square": {"size": 500, "x": 900, "y": 20}}
-    assert square_rect(cfg, 1024, 600) == (524, 20, 500, 500)
+def test_screen_rotation(tmp_path):
+    cfg = Config(tmp_path / "c.json")
+    assert screen_rotation(cfg.data, 1024, 600) == 90    # écran posé en hauteur
+    assert screen_rotation(cfg.data, 600, 1024) == 0     # écran déjà en hauteur
+    assert cfg.update(rotation=270)["rotation"] == 270
+    assert screen_rotation(cfg.data, 1024, 600) == 270
+    assert cfg.update(rotation=45)["rotation"] == "auto"
 
 
 def test_tile_color_validation(tmp_path):

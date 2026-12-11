@@ -28,37 +28,30 @@ def _square_crop(img: pygame.Surface, keep: float = 1.0) -> pygame.Surface:
     return img.subsurface(pygame.Rect((w - s) // 2, (h - s) // 2, s, s))
 
 
-def blurred_background(cover: pygame.Surface, size: int, darken: int = 105) -> pygame.Surface:
-    """Pochette agrandie, très floutée (réductions successives) et assombrie."""
-    src = _square_crop(cover, 0.8)
-    img = pygame.transform.smoothscale(src, (12, 12))
+def _aspect_crop(img: pygame.Surface, aspect: float, keep: float = 1.0) -> pygame.Surface:
+    """Partie centrale de l'image au rapport largeur / hauteur « aspect »."""
+    w, h = img.get_size()
+    cw, ch = (h * aspect, h) if w / h > aspect else (w, w / aspect)
+    cw, ch = max(1, int(cw * keep)), max(1, int(ch * keep))
+    return img.subsurface(pygame.Rect((w - cw) // 2, (h - ch) // 2, cw, ch))
+
+
+def blurred_background(cover: pygame.Surface, w: int, h: int | None = None,
+                       darken: int = 105) -> pygame.Surface:
+    """Pochette agrandie au format de l'écran, très floutée (réductions
+    successives) et assombrie uniformément (pas de vignette)."""
+    h = w if h is None else h
+    src = _aspect_crop(cover, w / h, 0.8)
+    sw, sh = max(4, round(12 * w / max(w, h))), max(4, round(12 * h / max(w, h)))
+    img = pygame.transform.smoothscale(src, (sw, sh))
     # agrandissements successifs (×2) : flou doux, sans motif carré
-    s = 12
-    while s * 2 < size:
-        s *= 2
-        img = pygame.transform.smoothscale(img, (s, s))
-    big = pygame.transform.smoothscale(img, (size, size))
+    while sw * 2 < w and sh * 2 < h:
+        sw, sh = sw * 2, sh * 2
+        img = pygame.transform.smoothscale(img, (sw, sh))
+    big = pygame.transform.smoothscale(img, (w, h))
     big = big.convert() if pygame.display.get_init() and pygame.display.get_surface() else big
     big.fill((darken, darken, darken), special_flags=pygame.BLEND_MULT)
-    big.blit(_vignette(size), (0, 0))
     return big
-
-
-_vig_cache: dict[int, pygame.Surface] = {}
-
-
-def _vignette(size: int) -> pygame.Surface:
-    if size not in _vig_cache:
-        c = (np.arange(size) + 0.5) / size * 2 - 1
-        x, y = np.meshgrid(c, c)
-        a = np.clip((np.sqrt(x * x + y * y) - 0.45) / 1.0, 0, 1) ** 1.5 * 200
-        surf = pygame.Surface((size, size), pygame.SRCALPHA)
-        surf.fill((0, 0, 0, 0))
-        alpha = pygame.surfarray.pixels_alpha(surf)
-        alpha[:] = a.astype(np.uint8).T
-        del alpha
-        _vig_cache[size] = surf
-    return _vig_cache[size]
 
 
 def rounded(img: pygame.Surface, size: int, radius: int) -> pygame.Surface:

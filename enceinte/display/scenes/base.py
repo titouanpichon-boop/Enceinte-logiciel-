@@ -5,8 +5,10 @@ import pygame
 
 
 class Scene:
-    def __init__(self, size: int):
-        self.size = size
+    def __init__(self, w: int, h: int | None = None):
+        self.w = w
+        self.h = w if h is None else h
+        self.size = w   # unité de mise en page : la largeur (polices, marges)
 
     def enter(self) -> None:
         """Appelée quand la scène devient visible."""

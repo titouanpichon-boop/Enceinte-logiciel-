@@ -28,15 +28,15 @@ DEFAULTS: dict = {
     "tile_color": "#F3E7D3",  # couleur des tuiles du chiffre de l'heure
     "bg_color": "#D8283A",    # couleur du fond de l'écran de l'heure
     "video": None,            # vidéo choisie (identifiant, voir enceinte/videos.py)
-    "video_pos": 50,          # cadrage de la vidéo dans le carré, 0..100 (50 = centre)
+    "video_pos": 50,          # cadrage de la vidéo à l'écran, 0..100 (50 = centre)
     "auto_idle": "clock",     # mode Auto sans musique : clock (heure) ou video
     "video_clock": True,      # heure en petit en bas de la vidéo
-    "square": {               # zone carrée affichée sur l'écran
-        "size": 600,
-        "x": None,            # None = centré horizontalement
-        "y": None,            # None = centré verticalement
-    },
+    # orientation : « auto » = écran en hauteur (600 × 1024) ; sinon angle
+    # dont l'écran est tourné dans le sens horaire (0, 90, 180, 270)
+    "rotation": "auto",
 }
+ROTATIONS = (0, 90, 180, 270)
+SCREEN_W, SCREEN_H = 600, 1024   # image affichée : écran 7" posé en hauteur
 
 
 def default_path() -> Path:
@@ -101,17 +101,13 @@ def validate(cfg: dict) -> dict:
     cfg["video_clock"] = bool(cfg["video_clock"])
     if cfg["auto_idle"] not in AUTO_IDLE:
         cfg["auto_idle"] = DEFAULTS["auto_idle"]
-    sq = cfg["square"]
-    try:
-        sq["size"] = max(100, min(2000, int(sq["size"])))
-    except (TypeError, ValueError):
-        sq["size"] = DEFAULTS["square"]["size"]
-    for k in ("x", "y"):
-        if sq[k] is not None:
-            try:
-                sq[k] = int(sq[k])
-            except (TypeError, ValueError):
-                sq[k] = None
+    rot = cfg["rotation"]
+    if rot != "auto":
+        try:
+            rot = int(rot) % 360
+        except (TypeError, ValueError):
+            rot = "auto"
+        cfg["rotation"] = rot if rot in ROTATIONS else "auto"
     return cfg
 
 
@@ -158,12 +154,11 @@ class Config:
             raise
 
 
-def square_rect(cfg: dict, screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
-    """Position (x, y, w, h) du carré sur l'écran."""
-    sq = cfg["square"]
-    size = min(sq["size"], screen_w, screen_h)
-    x = sq["x"] if sq["x"] is not None else (screen_w - size) // 2
-    y = sq["y"] if sq["y"] is not None else (screen_h - size) // 2
-    x = max(0, min(screen_w - size, x))
-    y = max(0, min(screen_h - size, y))
-    return x, y, size, size
+def screen_rotation(cfg: dict, screen_w: int, screen_h: int) -> int:
+    """Angle (sens horaire) dont l'image doit être tournée pour l'écran.
+    « auto » : écran affiché en hauteur ; un écran posé en largeur (1024 × 600)
+    est considéré comme tourné d'un quart de tour."""
+    rot = cfg["rotation"]
+    if rot == "auto":
+        return 90 if screen_w > screen_h else 0
+    return int(rot)

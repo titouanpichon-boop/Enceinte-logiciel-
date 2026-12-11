@@ -2,7 +2,7 @@
 
 Sur le Pi : SDL_VIDEODRIVER=kmsdrm (posé par le service systemd), pas de
 serveur X, curseur masqué. Sur PC : `python3 -m enceinte.display --dev`
-ouvre une fenêtre 1024 × 600 avec le faux lecteur.
+ouvre une fenêtre 600 × 1024 (écran en hauteur) avec le faux lecteur.
 
 Touches de développement : Espace lecture/pause · N morceau suivant ·
 S arrêt · M mode suivant · V vidéo · L paroles oui/non · +/- luminosité ·
@@ -27,7 +27,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from .. import modes, timeutil  # noqa: E402
-from ..config import Config, cache_dir, square_rect  # noqa: E402
+from ..config import Config, cache_dir, screen_rotation  # noqa: E402
 from ..control import socket_path  # noqa: E402
 from ..media.model import NullPlayer  # noqa: E402
 from ..media.service import MediaService  # noqa: E402
@@ -51,8 +51,8 @@ REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Écran de l'enceinte")
-    p.add_argument("--dev", action="store_true", help="fenêtre 1024×600 et faux lecteur")
-    p.add_argument("--size", default="1024x600", help="taille de la fenêtre en --dev")
+    p.add_argument("--dev", action="store_true", help="fenêtre 600×1024 et faux lecteur")
+    p.add_argument("--size", default="600x1024", help="taille de l'écran simulé en --dev")
     p.add_argument("--player", choices=["fake", "bluez", "none"], default=None,
                    help="source des métadonnées (défaut : fake en --dev, bluez sinon)")
     p.add_argument("--online", action="store_true",
@@ -113,43 +113,59 @@ def make_media(args, kind: str) -> tuple[object, MediaService]:
     return player, MediaService(player, online_lyrics, online_covers)
 
 
-def open_screen(dev: bool, size: str) -> pygame.Surface:
+def open_screen(dev: bool, size: str) -> tuple[pygame.Surface, float]:
+    """Ouvre l'écran. En --dev : fenêtre de la taille de l'écran simulé,
+    réduite (échelle < 1) si le bureau du PC n'est pas assez grand."""
     pygame.display.init()
     pygame.font.init()
     if dev:
         w, h = (int(v) for v in size.lower().split("x"))
+        scale = 1.0
+        try:
+            dw, dh = pygame.display.get_desktop_sizes()[0]
+            scale = min(1.0, (dh - 110) / h, (dw - 40) / w)   # barre des tâches, titre
+        except (pygame.error, IndexError, AttributeError):
+            pass
         pygame.display.set_caption("Enceinte — simulation")
-        return pygame.display.set_mode((w, h))
+        win = pygame.display.set_mode((max(1, round(w * scale)), max(1, round(h * scale))))
+        return win, scale
     screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.mouse.set_visible(False)
-    return screen
+    return screen, 1.0
 
 
 class DisplayApp:
     def __init__(self, args):
         self.args = args
         self.cfg = Config(args.config)
-        self.screen = open_screen(args.dev, args.size)
-        sw, sh = self.screen.get_size()
-        self.sx, self.sy, self.size, _ = square_rect(self.cfg.data, sw, sh)
-        S = self.size
-        self.square = pygame.Surface((S, S))
-        self.dim = pygame.Surface((S, S))
+        self.screen, self.scale = open_screen(args.dev, args.size)
+        if args.dev:   # simulation : l'image a déjà le format voulu
+            self.rotation = 0
+            W, H = (int(v) for v in args.size.lower().split("x"))
+        else:          # écran 1024 × 600 posé en hauteur : image tournée
+            sw, sh = self.screen.get_size()
+            self.rotation = screen_rotation(self.cfg.data, sw, sh)
+            W, H = (sh, sw) if self.rotation in (90, 270) else (sw, sh)
+        self.w, self.h = W, H
+        self.size = W   # unité de mise en page (largeur)
+        S = W
+        self.canvas = pygame.Surface((W, H))
+        self.dim = pygame.Surface((W, H))
         self.clock_src = SimClock(self.cfg["timezone"], args.time, args.speed)
         kind = args.player or ("fake" if args.dev else "bluez")
         self.player, self.media = make_media(args, kind)
         self.ctrl = modes.ModeController(self.cfg["auto_delay_s"])
         self.scenes = {
-            modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"]),
-            modes.MUSIC: MusicScene(S),
-            modes.IDLE: IdleScene(S),
-            modes.VIDEO: VideoScene(S, Library(args.videos, size=S)),
+            modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"], height=H),
+            modes.MUSIC: MusicScene(S, H),
+            modes.IDLE: IdleScene(S, H),
+            modes.VIDEO: VideoScene(S, Library(args.videos, size=S, height=H), height=H),
         }
         self.video_scene.configure(self.cfg["video"], self.cfg["video_pos"])
         self.video_scene.set_clock(self.cfg["video_clock"])
         self.scenes[modes.CLOCK].prepare(self.clock_src.now().hour)
         self.current: str | None = None
-        self.fader = Fader(S)
+        self.fader = Fader(W, H)
         self.toast: tuple[pygame.Surface, float] | None = None
         self.running = True
         self._save_at: float | None = None
@@ -307,13 +323,13 @@ class DisplayApp:
         force, self._force = getattr(self, "_force", False), False
         if target != self.current:
             if self.current is not None:
-                self.fader.start(self.square)
+                self.fader.start(self.canvas)
                 self.scenes[self.current].leave()
             self.current = target
             self.scenes[target].enter()
             force = True
         elif target == modes.MUSIC and music.wants_fade:
-            self.fader.start(self.square)   # nouveau morceau : fondu enchaîné
+            self.fader.start(self.canvas)   # nouveau morceau : fondu enchaîné
             force = True
         music.wants_fade = False
 
@@ -327,20 +343,32 @@ class DisplayApp:
         if not (dirty or self.fader.active or toast_on):
             return False
 
-        scene.draw(self.square)
-        self.fader.apply(self.square)
+        scene.draw(self.canvas)
+        self.fader.apply(self.canvas)
         if self.toast:
             pill, t0 = self.toast
             age = time.monotonic() - t0
             pill.set_alpha(int(255 * min(1.0, (TOAST_S - age) / 0.3)))
-            self.square.blit(pill, pill.get_rect(midtop=(self.size // 2, int(self.size * 0.04))))
+            self.canvas.blit(pill, pill.get_rect(midtop=(self.w // 2, int(self.size * 0.04))))
         b = self.cfg["brightness"]
         if b < 100 and self.software_dim:   # pas de rétroéclairage pilotable
             self.dim.set_alpha(int(255 * (1 - b / 100)))
-            self.square.blit(self.dim, (0, 0))
-        self.screen.blit(self.square, (self.sx, self.sy))
-        pygame.display.update(pygame.Rect(self.sx, self.sy, self.size, self.size))
+            self.canvas.blit(self.dim, (0, 0))
+        self.present()
         return True
+
+    def present(self) -> None:
+        """Envoie l'image à l'écran : tournée (écran posé en hauteur) ou
+        réduite (fenêtre de simulation sur un petit écran de PC)."""
+        if self.rotation:
+            # écran tourné de N° dans le sens horaire : image tournée d'autant
+            # dans l'autre sens (pygame tourne dans le sens antihoraire)
+            self.screen.blit(pygame.transform.rotate(self.canvas, self.rotation), (0, 0))
+        elif self.scale != 1.0:
+            pygame.transform.smoothscale(self.canvas, self.screen.get_size(), self.screen)
+        else:
+            self.screen.blit(self.canvas, (0, 0))
+        pygame.display.flip()
 
     def run(self) -> None:
         # arrêt demandé par systemd : on sort proprement (réglages enregistrés)

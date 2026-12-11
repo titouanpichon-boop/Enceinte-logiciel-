@@ -21,7 +21,7 @@ from .base import Scene
 
 WHITE = (255, 255, 255)
 LEAD_MS = 150             # anticipe légèrement le changement de ligne
-MARQUEE_SPEED = 0.07      # fraction de la largeur du carré par seconde
+MARQUEE_SPEED = 0.07      # fraction de la largeur de l'écran par seconde
 MARQUEE_PAUSE_S = 2.5
 PAUSE_BLUR_S = 0.45       # durée du passage net ↔ flou (pause / reprise)
 PAUSE_BLUR_DIV = 12       # force du flou de pause (réduction ÷ 12 puis agrandissement)
@@ -29,8 +29,8 @@ EMPTY_LINE = "• • •"      # ligne instrumentale
 
 
 class MusicScene(Scene):
-    def __init__(self, size: int):
-        super().__init__(size)
+    def __init__(self, size: int, height: int | None = None):
+        super().__init__(size, height)
         self.snap = None
         self.wants_fade = False
         self._key = None
@@ -63,7 +63,7 @@ class MusicScene(Scene):
         img = art.load_cover(cover_bytes)
         if img is None:
             img = art.generated_cover(track.title, track.artist, 400)
-        self.bg = art.blurred_background(img, S)
+        self.bg = art.blurred_background(img, self.w, self.h)
         self.lyrics = lyrics
         if lyrics:
             self._build_lyrics_layout(track, img)
@@ -71,11 +71,16 @@ class MusicScene(Scene):
             self._build_cover_layout(track, img)
 
     def _build_cover_layout(self, track, img) -> None:
-        S = self.size
+        S, H = self.size, self.h
         self._layout = "cover"
-        cs, r = int(S * 0.56), int(S * 0.028)
+        tall = H > S * 1.2   # écran en hauteur : grande pochette, bloc centré
+        cs, r = (int(S * 0.80), int(S * 0.034)) if tall else (int(S * 0.56), int(S * 0.028))
         self.cover = art.rounded(img, cs, r)
-        self.cover_pos = ((S - cs) // 2, int(S * 0.105))
+        top = int(S * 0.105)
+        if tall:   # pochette + titre + artiste centrés, un peu au-dessus du milieu
+            block = cs + int(S * 0.045) + int(S * 0.056 * 1.4) + int(S * 0.036 * 1.4)
+            top = max(int(S * 0.08), int((H - block) * 0.42))
+        self.cover_pos = ((S - cs) // 2, top)
         spread = int(S * 0.045)
         self.shadow = art.drop_shadow(cs, r, spread, 170)
         self.shadow_pos = (self.cover_pos[0] - spread, self.cover_pos[1] - spread + int(S * 0.015))
@@ -83,7 +88,7 @@ class MusicScene(Scene):
         margin = int(S * 0.07)
         self.text_w = S - 2 * margin
         self.text_x = margin
-        tfont = fonts.get("bold", int(S * 0.056))
+        tfont = fonts.get("bold", int(S * (0.062 if tall else 0.056)))
         self.title = tfont.render(track.title, True, WHITE)
         self.title_y = self.cover_pos[1] + cs + int(S * 0.045)
         self.marquee = self.title.get_width() > self.text_w
@@ -93,7 +98,7 @@ class MusicScene(Scene):
             self._mbuf = pygame.Surface((self.text_w, self.title.get_height()), pygame.SRCALPHA)
             self._mmask = _edge_mask(self.text_w, self.title.get_height(), fade)
             self._mgap = int(S * 0.12)
-        afont = fonts.get("medium", int(S * 0.036))
+        afont = fonts.get("medium", int(S * (0.040 if tall else 0.036)))
         self.artist = afont.render(text.ellipsize(afont, track.artist, self.text_w), True, WHITE)
         self.artist.set_alpha(165)
         self.artist_y = self.title_y + self.title.get_height() + int(S * 0.004)
@@ -134,7 +139,7 @@ class MusicScene(Scene):
 
         # zone des paroles
         self.ly0 = M + cs + int(S * 0.055)
-        self.ly1 = S - int(S * 0.02)
+        self.ly1 = self.h - int(S * 0.02)
         lw = S - 2 * M
         self.lx = M
         act_font = fonts.get("bold", int(S * 0.054))
@@ -225,13 +230,13 @@ class MusicScene(Scene):
 
     def _apply_pause_blur(self, surf: pygame.Surface) -> None:
         """Pause : tout l'écran musique se floute (et s'assombrit un peu)."""
-        S = self.size
-        small = pygame.transform.smoothscale(surf, (max(1, S // PAUSE_BLUR_DIV),) * 2)
-        n = small.get_width()
-        while n * 2 < S:
-            n *= 2
-            small = pygame.transform.smoothscale(small, (n, n))
-        blurred = pygame.transform.smoothscale(small, (S, S))
+        W, H = self.w, self.h
+        sw, sh = max(1, W // PAUSE_BLUR_DIV), max(1, H // PAUSE_BLUR_DIV)
+        small = pygame.transform.smoothscale(surf, (sw, sh))
+        while sw * 2 < W and sh * 2 < H:
+            sw, sh = sw * 2, sh * 2
+            small = pygame.transform.smoothscale(small, (sw, sh))
+        blurred = pygame.transform.smoothscale(small, (W, H))
         blurred.fill((215, 215, 215), special_flags=pygame.BLEND_MULT)
         ease = self._blur * self._blur * (3 - 2 * self._blur)
         blurred.set_alpha(int(255 * ease))

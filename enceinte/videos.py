@@ -4,12 +4,12 @@ Une vidéo envoyée depuis la télécommande (souvent une vidéo d'iPhone : HEVC
 4K, 60 i/s, format portrait) est trop lourde pour le Pi Zero 2 W. Elle est
 donc convertie une seule fois, à l'envoi, par ffmpeg :
 
-- image réduite pour que le petit côté fasse la taille du carré (600 px) ;
+- image réduite juste assez pour couvrir l'écran 600 × 1024 (1 Mpx au plus) ;
 - 30 images/s au plus, H.264, sans le son ;
 - bandes noires détectées (enregistrement d'écran, film) et ignorées ;
 - une vignette JPEG pour la télécommande.
 
-Le recadrage dans le carré se fait à la lecture (réglage « video_pos »), ce
+Le recadrage au format de l'écran se fait à la lecture (réglage « video_pos »), ce
 qui permet de le changer instantanément sans reconvertir.
 
 Fichiers, dans le dossier des vidéos (/var/lib/enceinte/videos sur le Pi) :
@@ -134,6 +134,42 @@ def crop_box(w: int, h: int, size: int, pos: int,
     return side, cx + x, cy + y, min(size, side)
 
 
+MAX_PIXELS = 1_000_000   # image convertie : 1 Mpx au plus (décodage sur le Pi Zero)
+
+
+def target_size(w: int, h: int, screen_w: int, screen_h: int) -> tuple[int, int]:
+    """Taille de la vidéo convertie : juste assez pour couvrir l'écran
+    (jamais agrandie), 1 Mpx au plus, dimensions paires."""
+    s = min(1.0, max(screen_w / w, screen_h / h))
+    if w * h * s * s > MAX_PIXELS:
+        s = (MAX_PIXELS / (w * h)) ** 0.5
+    tw, th = max(2, round(w * s)), max(2, round(h * s))
+    return tw - tw % 2, th - th % 2
+
+
+def crop_rect(w: int, h: int, out_w: int, out_h: int, pos: int,
+              content: list | tuple | None = None) -> tuple[int, int, int, int]:
+    """Zone (largeur, hauteur, x, y) découpée dans une image w × h au format
+    de l'écran out_w × out_h. « pos » (0 à 100) la place le long du côté où
+    l'image dépasse : 0 = haut (ou gauche), 50 = centre, 100 = bas (ou
+    droite). « content » : zone utile sans les bandes noires."""
+    cx, cy = 0, 0
+    if content:
+        cw, ch, cx, cy = (int(v) for v in content)
+        if 0 < cw <= w and 0 < ch <= h and cx + cw <= w and cy + ch <= h:
+            w, h = cw, ch
+        else:
+            cx, cy = 0, 0
+    aspect = out_w / out_h
+    if w / h > aspect:      # trop large : on coupe à gauche et à droite
+        rw, rh = int(round(h * aspect)), h
+    else:                   # trop haute : on coupe en haut et en bas
+        rw, rh = w, int(round(w / aspect))
+    rw, rh = rw - rw % 2, rh - rh % 2
+    pos = max(0, min(100, int(pos)))
+    return rw, rh, cx + (w - rw) * pos // 100, cy + (h - rh) * pos // 100
+
+
 def detect_bars(path: Path, w: int, h: int) -> list[int] | None:
     """Zone utile [largeur, hauteur, x, y] si la vidéo a des bandes noires."""
     try:
@@ -158,9 +194,10 @@ class Library:
     """Vidéos stockées sur l'enceinte. Utilisée par la télécommande (envoi,
     conversion, suppression) et par l'écran (chemin de la vidéo choisie)."""
 
-    def __init__(self, root: Path | None = None, size: int = 600):
+    def __init__(self, root: Path | None = None, size: int = 600, height: int | None = None):
         self.root = Path(root) if root else videos_dir()
-        self.size = size
+        self.size = size                                  # largeur de l'écran
+        self.height = size if height is None else height  # hauteur de l'écran
         self._lock = threading.Lock()
         self._jobs: queue.Queue = queue.Queue()
         self._worker: threading.Thread | None = None
@@ -349,15 +386,7 @@ class Library:
             w, h = info["width"], info["height"]
             fps = min(MAX_FPS, info["fps"]) if info["fps"] > 0 else MAX_FPS
             duration = min(info["duration"], MAX_SECONDS) if info["duration"] > 0 else 0
-            S = self.size
-            # petit côté = taille du carré (jamais agrandi), dimensions paires
-            if w <= h:
-                tw = min(S, w)
-                th = round(h * tw / w)
-            else:
-                th = min(S, h)
-                tw = round(w * th / h)
-            tw, th = tw - tw % 2, th - th % 2
+            tw, th = target_size(w, h, self.size, self.height)
             self._update(vid, status=CONVERTING, progress=0, width=tw, height=th,
                          fps=round(fps, 3), duration=round(duration, 2),
                          source=f"{info['width']}×{info['height']} {info['fps']:.0f} i/s")

@@ -32,7 +32,7 @@ from pathlib import Path
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 from .. import control, videos
-from ..config import Config, MODES
+from ..config import SCREEN_H, SCREEN_W, Config, MODES
 
 STATIC = Path(__file__).resolve().parent / "static"
 SETTABLE = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
@@ -43,7 +43,7 @@ MAX_UPLOAD = 1 << 30   # 1 Go
 def create_app(socket=None, config_path=None, videos_root=None) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.json.ensure_ascii = False  # type: ignore[attr-defined]
-    library = videos.Library(videos_root, size=Config(config_path)["square"]["size"])
+    library = videos.Library(videos_root, size=SCREEN_W, height=SCREEN_H)
     app.config["library"] = library
 
     def ask(message: dict) -> dict:

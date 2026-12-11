@@ -7,9 +7,9 @@ import pygame
 
 
 class Fader:
-    def __init__(self, size: int, duration: float = 0.6):
+    def __init__(self, w: int, h: int | None = None, duration: float = 0.6):
         self.duration = duration
-        self._old = pygame.Surface((size, size))
+        self._old = pygame.Surface((w, w if h is None else h))
         self._t0: float | None = None
 
     @property

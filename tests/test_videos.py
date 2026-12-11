@@ -36,6 +36,13 @@ def test_crop_box_portrait_and_landscape():
     assert videos.crop_box(600, 1296, 600, 100, [600, 1140, 0, 78]) == (600, 0, 618, 600)
     assert videos.crop_box(600, 1296, 600, 0, [600, 1140, 0, 78]) == (600, 0, 78, 600)
     assert videos.crop_box(600, 1296, 600, 50, [9999, 1, 0, 0]) == (600, 0, 348, 600)  # ignorée
+    # écran en hauteur 600 × 1024
+    assert videos.crop_rect(600, 1296, 600, 1024, 50) == (600, 1024, 0, 136)
+    assert videos.crop_rect(600, 1296, 600, 1024, 100, [600, 1140, 0, 78]) == (600, 1024, 0, 194)
+    assert videos.crop_rect(1332, 750, 600, 1024, 0) == (438, 750, 0, 0)
+    assert videos.target_size(1776, 3840, 600, 1024) == (600, 1296)   # vidéo d'iPhone
+    assert videos.target_size(1920, 1080, 600, 1024) == (1332, 750)   # paysage : 1 Mpx max
+    assert videos.target_size(96, 208, 600, 1024) == (96, 208)        # jamais agrandie
 
 
 def test_clean_name_and_ids():
@@ -172,7 +179,8 @@ def test_upload_select_play_delete(running):
     time.sleep(0.6)
     assert app.current == "video" and app.video_scene._seq > seq0   # des images arrivent
     # le carré n'affiche pas les bandes noires, même cadré tout en bas
-    px = app.square.get_at((app.size // 2, app.size - 3))
+    assert app.canvas.get_size() == (600, 1024)               # écran en hauteur
+    px = app.canvas.get_at((app.w // 2, app.h - 3))
     assert max(px[:3]) > 30
 
     assert web.post("/api/settings", json={"video": "ffffffffffff"}).status_code == 400

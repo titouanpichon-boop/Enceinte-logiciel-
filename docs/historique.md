@@ -132,6 +132,23 @@ sur le bord du carré, C « Pastilles » rondes). Choix : **A** — fond uni
 une ombre douce portée vers le bas, éclairage plus doux, ligne du bas un
 peu plus fine avec une ombre noire légère.
 
+## Écran en hauteur (11 décembre 2026)
+
+Plus de carré : l'écran 7" (1024×600) est posé **en hauteur** et toute sa
+surface est utilisée (image 600×1024, tournée par le logiciel pour l'écran ;
+réglage `rotation`, « auto » = quart de tour horaire, sinon 0/90/180/270).
+
+- Heure : le chiffre bombé s'étire sur la hauteur (ellipsoïde), les tuiles
+  gardent leurs proportions ; ligne du bas à la même distance du bas.
+- Musique sans paroles : grande pochette (80 % de la largeur), bloc centré ;
+  avec paroles : bien plus de lignes visibles.
+- Vidéo : recadrée au format 600×1024 ; conversion juste assez grande pour
+  couvrir l'écran (1 Mpx au plus).
+- Vignettes (bords assombris) retirées partout : heure, fond flouté de la
+  musique, « Aucune lecture ».
+- Simulation sur PC : fenêtre 600×1024, réduite automatiquement si l'écran
+  du PC n'est pas assez haut.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

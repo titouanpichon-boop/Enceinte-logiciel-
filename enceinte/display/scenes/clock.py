@@ -13,8 +13,8 @@ from .base import Scene
 
 class ClockScene(Scene):
     def __init__(self, size: int, tile_color: str = face.DEFAULT_TILE_COLOR,
-                 bg_color: str = face.DEFAULT_BG_COLOR):
-        super().__init__(size)
+                 bg_color: str = face.DEFAULT_BG_COLOR, height: int | None = None):
+        super().__init__(size, height)
         self.tile_color = tile_color
         self.bg_color = bg_color
         self._faces: dict[tuple, pygame.Surface] = {}
@@ -43,7 +43,7 @@ class ClockScene(Scene):
 
     def _build(self, key: tuple) -> pygame.Surface:
         text, tile, bg = key
-        surf = face.build_face(self.size, str(text), tile, bg)
+        surf = face.build_face(self.w, str(text), tile, bg, height=self.h)
         with self._lock:
             self._faces[key] = surf
             while len(self._faces) > 2:  # heure courante + suivante

@@ -1,4 +1,4 @@
-"""Capture du carré sans écran (SDL « dummy »), pour vérifier le rendu.
+"""Capture de l'écran sans écran (SDL « dummy »), pour vérifier le rendu.
 
 Exemples :
   python3 tools/capture.py clock --time 10:09 -o docs/captures/heure-10h09.png
@@ -34,7 +34,7 @@ def build_clock(args):
     else:
         now = datetime.now()
     colors = {k: v for k, v in (("tile_color", args.color), ("bg_color", args.bg)) if v}
-    scene = ClockScene(args.size, **colors)
+    scene = ClockScene(args.w, height=args.h, **colors)
     scene.update(now, 0)
     return scene, f"clock-{now:%H%M}"
 
@@ -50,7 +50,7 @@ def build_music(args):
     st = dataclasses.replace(player.snapshot(), rate=0.0)   # position figée
     lyr = FakeLyrics().fetch(st.track)
     snap = MediaSnapshot(st, player.cover_bytes(st.track), True, lyr, True, 1)
-    scene = MusicScene(args.size)
+    scene = MusicScene(args.w, args.h)
     scene.set_media(snap, lyrics_enabled=not args.no_lyrics)
     for _ in range(90):              # laisse l'animation se poser (3 s à 30 i/s)
         scene.update(None, 1 / 30)
@@ -60,7 +60,7 @@ def build_music(args):
 def build_idle(args):
     from enceinte.display.scenes.idle import IdleScene
 
-    scene = IdleScene(args.size)
+    scene = IdleScene(args.w, args.h)
     scene.update(None, 0)
     return scene, "idle"
 
@@ -69,7 +69,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("scene", choices=["clock", "music", "idle"])
     p.add_argument("--time", default=None, help="HH:MM[:SS] (clock)")
-    p.add_argument("--size", type=int, default=600)
+    p.add_argument("--size", default="600x1024", help="largeur×hauteur de l'écran")
     p.add_argument("--color", default=None, help="couleur des tuiles #RRGGBB (clock)")
     p.add_argument("--bg", default=None, help="couleur du fond #RRGGBB (clock)")
     p.add_argument("--track", type=int, default=0, help="morceau du faux lecteur (music)")
@@ -78,6 +78,7 @@ def main() -> None:
     p.add_argument("--paused", action="store_true", help="morceau en pause (music)")
     p.add_argument("-o", "--out", default=None)
     args = p.parse_args()
+    args.w, args.h = (int(v) for v in args.size.lower().split("x"))
 
     pygame.display.init()
     pygame.font.init()
@@ -85,7 +86,7 @@ def main() -> None:
 
     t0 = time.perf_counter()
     scene, name = {"clock": build_clock, "music": build_music, "idle": build_idle}[args.scene](args)
-    surf = pygame.Surface((args.size, args.size))
+    surf = pygame.Surface((args.w, args.h))
     scene.draw(surf)
     t1 = time.perf_counter()
     for _ in range(10):

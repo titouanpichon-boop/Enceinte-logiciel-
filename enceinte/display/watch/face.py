@@ -1,4 +1,4 @@
-"""Écran de l'heure : fond de couleur uni sur tout le carré et chiffre de
+"""Écran de l'heure : fond de couleur uni sur tout l'écran et chiffre de
 l'heure en mosaïque de tuiles arrondies posées sur une sphère (effet bombé),
 avec une ombre douce. En bas, discrètement,
 l'heure complète « 10:09 a.m. ».
@@ -27,6 +27,7 @@ TILE_ASPECT = 1.30        # tuiles plus larges que hautes
 JOINT_X, JOINT_Y = 0.16, 0.17  # largeur des joints (fraction de cellule)
 MAX_W = 2.3              # largeur max du texte (deux chiffres : on réduit)
 LABEL_Y = 0.86            # position verticale de la ligne du bas (fraction du demi-côté)
+ELONGATION = 0.86         # écran en hauteur : part de la hauteur occupée par l'ellipsoïde
 
 
 def parse_color(value, default=DEFAULT_TILE_COLOR) -> tuple[int, int, int]:
@@ -68,9 +69,10 @@ def _lit_bbox(bmp: np.ndarray):
 
 
 def build_face(size: int, text: str, tile_color=DEFAULT_TILE_COLOR,
-               bg_color=DEFAULT_BG_COLOR, ss: int = 2) -> pygame.Surface:
-    """Fond + mosaïque du carré pour l'heure « text » (ex. « 7 », « 10 »)."""
-    return build_mosaic(size, pixelfont.text_bitmap(text), tile_color, bg_color, ss)
+               bg_color=DEFAULT_BG_COLOR, ss: int = 2, height: int | None = None) -> pygame.Surface:
+    """Fond + mosaïque de l'écran (size × height) pour l'heure « text »."""
+    return build_mosaic(size, pixelfont.text_bitmap(text), tile_color, bg_color, ss,
+                        height=height)
 
 
 BAND = 50   # lignes de sortie calculées à la fois : borne la mémoire (Pi Zero, 512 Mo)
@@ -78,32 +80,43 @@ BAND = 50   # lignes de sortie calculées à la fois : borne la mémoire (Pi Zer
 
 def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
                  bg_color=DEFAULT_BG_COLOR, ss: int = 2, dial_scale: float = DIAL_SCALE,
-                 tile_aspect: float = TILE_ASPECT) -> pygame.Surface:
-    """Fond + mosaïque bombée d'un motif booléen quelconque [ligne, colonne].
+                 tile_aspect: float = TILE_ASPECT, height: int | None = None) -> pygame.Surface:
+    """Fond + mosaïque bombée d'un motif booléen quelconque [ligne, colonne],
+    sur une image size × height (carrée par défaut).
+
+    Écran en hauteur : la sphère devient un ellipsoïde étiré verticalement,
+    pour que le chiffre profite de toute la hauteur ; les tuiles gardent
+    leurs proportions.
 
     Calcul par bandes horizontales : quelques Mo au lieu de ~250 Mo d'un coup.
     """
-    n = size * ss
+    width = size
+    height = size if height is None else height
+    n = width * ss
     c = ((np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0)
+    # vertical : mêmes unités que l'horizontale (demi-largeur = 1)
+    m = height * ss
+    cy_ = (np.arange(m, dtype=np.float32) + 0.5) / n * 2.0 - height / width
+    ay = max(1.0, height / width * ELONGATION)   # demi-hauteur de l'ellipsoïde
 
     # Grille du chiffre, centrée sur les tuiles réellement allumées
     rows, cols = bmp.shape
     r0, r1, c0, c1 = _lit_bbox(bmp)
-    cell_h = 2 * GLYPH_HALF_H / rows
+    cell_h = 2 * GLYPH_HALF_H * ay / rows
     cell_w = cell_h * tile_aspect
     if (c1 - c0) * cell_w > MAX_W:
         cell_w = MAX_W / (c1 - c0)
         cell_h = cell_w / tile_aspect
-    grid = (cell_w, cell_h, (c0 + c1) / 2, (r0 + r1) / 2)
+    grid = (cell_w, cell_h, (c0 + c1) / 2, (r0 + r1) / 2, ay)
     bg = np.array(parse_color(bg_color, DEFAULT_BG_COLOR), dtype=np.float32)
     base = np.array(parse_color(tile_color), dtype=np.float32)
 
-    out = np.empty((size, size, 3), dtype=np.float32)
-    for a in range(0, size, BAND):
-        b = min(size, a + BAND)
-        x, y = np.meshgrid(c, c[a * ss:b * ss])
+    out = np.empty((height, width, 3), dtype=np.float32)
+    for a in range(0, height, BAND):
+        b = min(height, a + BAND)
+        x, y = np.meshgrid(c, cy_[a * ss:b * ss])
         band = _mosaic_band(x, y, bmp, grid, bg, base, dial_scale)
-        out[a:b] = band.reshape(b - a, ss, size, ss, 3).mean(axis=(1, 3))  # anticrénelage
+        out[a:b] = band.reshape(b - a, ss, width, ss, 3).mean(axis=(1, 3))  # anticrénelage
     return _to_surface(out)
 
 
@@ -116,11 +129,12 @@ def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0):
     """Distance signée au bord de la tuile allumée la plus proche (négative
     dedans), en hauteurs de cellule, plus les termes d'éclairage."""
     rows, cols = bmp.shape
-    cell_w, cell_h, cx, cy = grid
+    cell_w, cell_h, cx, cy, ay = grid
     u, v = (x - ox) * dial_scale, (y - oy) * dial_scale  # unités « cadran »
 
-    # Projection sphérique : le chiffre est posé sur une sphère vue de face.
-    rho = np.sqrt(u * u + v * v) / SPHERE_R
+    # Projection sphérique : le chiffre est posé sur une sphère vue de face
+    # (ellipsoïde de demi-hauteur « ay » sur un écran en hauteur).
+    rho = np.sqrt(u * u + (v / ay) ** 2) / SPHERE_R
     rho_c = np.clip(rho, 1e-6, 0.999)
     # ≥ 1, croît vers les bords → compression ; BULGE accentue le contraste
     # entre le centre (agrandi) et les bords (écrasés).
@@ -149,6 +163,7 @@ def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0):
 
 def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
     d, u, v, nz, fy = _tile_distance(x, y, bmp, grid, dial_scale)
+    v = v / grid[4]
 
     # Fond uni (pas de vignette), assombri sous l'ombre douce des tuiles
     img = np.broadcast_to(bg, x.shape + (3,)).astype(np.float32)
@@ -167,11 +182,17 @@ def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
     return img * (1 - alpha[..., None]) + tile_rgb * alpha[..., None]
 
 
+def label_y(width: int, height: int) -> float:
+    """Centre vertical de la ligne du bas : même distance au bas de l'écran
+    que sur le carré d'origine."""
+    return height - width / 2 * (1 - LABEL_Y)
+
+
 def draw_label(surf: pygame.Surface, label: str, size: int,
                color, bg_color=DEFAULT_BG_COLOR) -> None:
-    """Ligne discrète en bas du carré (ex. « 10:09 a.m. »)."""
+    """Ligne discrète en bas de l'écran (ex. « 10:09 a.m. »)."""
     font = fonts.get("rounded", int(size * 0.050))
-    cx, cy = size / 2, size / 2 * (1 + LABEL_Y)
+    cx, cy = size / 2, label_y(size, surf.get_height())
     shadow = font.render(label, True, (0, 0, 0))
     shadow.set_alpha(70)
     text = font.render(label, True, color)

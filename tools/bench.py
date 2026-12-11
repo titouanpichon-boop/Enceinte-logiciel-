@@ -24,7 +24,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
 
-SIZE = 600
+SIZE, HEIGHT = 600, 1024   # écran en hauteur
 FRAMES = 150
 
 
@@ -53,12 +53,12 @@ def bench_video(surf, seconds: float = 6.0):
 
     if not videos.ffmpeg_available():
         return [("Vidéo", "ffmpeg absent")]
-    lib = videos.Library(size=SIZE)
+    lib = videos.Library(size=SIZE, height=HEIGHT)
     ready = [m for m in lib.list() if m.get("status") == videos.READY]
     tmp = None
     if not ready:   # mire 600 × 1296, 30 i/s, comme une vidéo convertie de téléphone
         tmp = Path(tempfile.mkdtemp())
-        lib = videos.Library(tmp, size=SIZE)
+        lib = videos.Library(tmp, size=SIZE, height=HEIGHT)
         src = tmp / "mire.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                         "testsrc2=size=600x1296:rate=30:duration=5", "-c:v", "libx264",
@@ -68,7 +68,7 @@ def bench_video(surf, seconds: float = 6.0):
         lib.wait(300)
         ready = [lib.get(meta["id"])]
     name = ready[0]["name"]
-    scene = VideoScene(SIZE, lib)
+    scene = VideoScene(SIZE, lib, height=HEIGHT)
     scene.configure(ready[0]["id"], 50)
     c0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     scene.enter()
@@ -104,12 +104,12 @@ def main():
 
     pygame.display.init()
     pygame.font.init()
-    pygame.display.set_mode((1024, 600))
-    surf = pygame.Surface((SIZE, SIZE))
+    pygame.display.set_mode((600, 1024))
+    surf = pygame.Surface((SIZE, HEIGHT))
     rows = []
 
     t0 = time.perf_counter()
-    clock = ClockScene(SIZE)
+    clock = ClockScene(SIZE, height=HEIGHT)
     clock.update(datetime(2026, 12, 7, 10, 9), 0)
     rows.append(("Heure : construction du cadran", ms(t0)))
     t0 = time.perf_counter()
@@ -123,7 +123,7 @@ def main():
     lyr = FakeLyrics().fetch(st.track)
     for lyrics in (True, False):
         snap = MediaSnapshot(st, player.cover_bytes(st.track), True, lyr, True, 1)
-        scene = MusicScene(SIZE)
+        scene = MusicScene(SIZE, HEIGHT)
         t0 = time.perf_counter()
         scene.set_media(snap, lyrics_enabled=lyrics)
         label = "avec paroles" if lyrics else "sans paroles"

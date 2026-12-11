@@ -6,7 +6,7 @@ Sous Windows, le plus simple est le script simulateur.ps1 (une commande à
 coller, voir le README) : il installe tout et crée l'icône « Enceinte
 (simulation) » sur le Bureau, qui lance ce fichier.
 
-Ouvre la fenêtre de l'écran (1024 × 600, faux lecteur de musique), démarre la
+Ouvre la fenêtre de l'écran (600 × 1024, en hauteur, faux lecteur de musique), démarre la
 télécommande sur http://localhost:8080 et l'ouvre dans le navigateur. Les
 vidéos envoyées sont converties par ffmpeg s'il est installé. Fermer la
 fenêtre de l'écran arrête tout.
