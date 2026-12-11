@@ -157,6 +157,62 @@ async function removeVideo(v) {
   poll();
 }
 
+// ---------------------------------------------------------------- Spotify
+let spotify = null;
+async function loadSpotify() {
+  try {
+    const { status, data } = await api("GET", "/api/spotify");
+    if (status === 200 && data) { spotify = data; renderSpotify(); }
+  } catch (e) { /* réessayé plus tard */ }
+}
+
+function spMessage(text, kind) {
+  const el = $("sp-msg");
+  el.hidden = !text;
+  el.textContent = text || "";
+  el.className = "sp-msg " + (kind || "");
+}
+
+function renderSpotify() {
+  const s = spotify;
+  if (!s) return;
+  $("sp-badge").hidden = !s.linked;
+  $("sp-linked").hidden = !s.linked;
+  $("sp-setup").hidden = s.linked || !s.local;
+  $("sp-remote").hidden = s.linked || s.local;
+  $("sp-user").textContent = s.user || "compte Spotify";
+  $("sp-redirect").textContent = s.redirect_uri;
+  if (!busy.has("sp-client") && s.client_id && !$("sp-client").value) $("sp-client").value = s.client_id;
+}
+
+async function linkSpotify() {
+  const cid = $("sp-client").value.trim();
+  if (!/^[0-9a-fA-F]{32}$/.test(cid)) {
+    spMessage("Le Client ID fait 32 caractères (chiffres et lettres de a à f). Copiez-le depuis la page de l'appli Spotify.", "err");
+    return;
+  }
+  $("sp-link").disabled = true;
+  try {
+    const { status, data } = await api("POST", "/api/spotify", { client_id: cid });
+    if (status !== 200) { spMessage((data && data.error) || "Erreur " + status, "err"); return; }
+    location.href = "/spotify/login";   // page de Spotify : « Accepter », puis retour ici
+  } catch (e) {
+    spMessage("Enceinte injoignable.", "err");
+  } finally {
+    $("sp-link").disabled = false;
+  }
+}
+
+function spotifyReturn() {   // retour de la page Spotify : /?spotify=ok ou message d'erreur
+  const q = new URLSearchParams(location.search);
+  const r = q.get("spotify");
+  if (r === null) return;
+  if (r === "ok") spMessage("Compte Spotify lié" + (q.get("user") ? " : " + q.get("user") : "") + ". Lancez une musique sur Spotify.", "ok");
+  else spMessage(r, "err");
+  history.replaceState(null, "", "/");
+  $("spotify-card").scrollIntoView({ block: "nearest" });
+}
+
 // ---------------------------------------------------------------- affichage
 function receive(s, local = false) {
   if (!s) return;
@@ -212,7 +268,8 @@ function renderNow() {
   const img = $("cover");
   const p = s.player;
   const scene = s.scene;
-  $("now-scene").textContent = scene ? "À l'écran : " + SCENES[scene] : "Écran éteint ou en démarrage";
+  const via = p && p.source === "spotify" && (scene === "music" || scene === "idle") ? " · Spotify" : "";
+  $("now-scene").textContent = scene ? "À l'écran : " + SCENES[scene] + via : "Écran éteint ou en démarrage";
   art.classList.toggle("clock", scene === "clock");
   art.classList.toggle("video", scene === "video");
   if (scene === "video") {
@@ -331,6 +388,27 @@ function bind() {
   $("video-file").addEventListener("change", (e) => {
     enqueueUploads([...(e.target.files || [])]);
   });
+  $("sp-link").addEventListener("click", linkSpotify);
+  $("sp-client").addEventListener("keydown", (e) => { if (e.key === "Enter") linkSpotify(); });
+  $("sp-client").addEventListener("focus", () => busy.add("sp-client"));
+  $("sp-client").addEventListener("blur", () => busy.delete("sp-client"));
+  $("sp-unlink").addEventListener("click", async () => {
+    if (!confirm("Délier le compte Spotify ?")) return;
+    const { data } = await api("POST", "/api/spotify/unlink").catch(() => ({}));
+    if (data) { spotify = data; renderSpotify(); spMessage("Compte délié.", ""); }
+  });
+  $("sp-copy").addEventListener("click", async () => {
+    const text = $("sp-redirect").textContent;
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {   // navigateur sans presse-papiers : sélection du texte
+      const r = document.createRange(); r.selectNodeContents($("sp-redirect"));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      document.execCommand && document.execCommand("copy");
+    }
+    $("sp-copy").textContent = "Copié";
+    setTimeout(() => { $("sp-copy").textContent = "Copier"; }, 1500);
+  });
+
   // ordinateur : glisser-déposer des vidéos n'importe où sur la page
   let dragDepth = 0;
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
@@ -421,6 +499,8 @@ bind();
 render();
 installHint();
 loadVideos();
+loadSpotify();
+spotifyReturn();
 poll();
 requestAnimationFrame(tick);
 if ("serviceWorker" in navigator && window.isSecureContext) {

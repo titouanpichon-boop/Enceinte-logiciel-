@@ -149,6 +149,22 @@ réglage `rotation`, « auto » = quart de tour horaire, sinon 0/90/180/270).
 - Simulation sur PC : fenêtre 600×1024, réduite automatiquement si l'écran
   du PC n'est pas assez haut.
 
+## Spotify (11 décembre 2026)
+
+Demande : lier son compte Spotify sur le PC.
+
+- Liaison depuis la télécommande (carte « Spotify ») : appli Spotify
+  personnelle à créer sur developer.spotify.com (Client ID, adresse de retour
+  `http://127.0.0.1:8080/spotify/callback` : Spotify refuse « localhost »),
+  autorisation OAuth PKCE sans secret, jetons dans `spotify.json`.
+- L'écran interroge « currently-playing » toutes les 2 s : titre, artiste,
+  pochette Spotify, paroles LRCLIB. En simulation, Spotify remplace le faux
+  lecteur une fois lié ; sur l'enceinte, le Bluetooth reste prioritaire.
+- Limites Spotify (2026, d'après des sources tierces) : 5 comptes par appli
+  personnelle, propriétaire Premium probablement exigé. Lecture/pause depuis
+  l'écran : Premium.
+- Non essayé avec un vrai compte : testé avec un Spotify simulé.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

@@ -121,6 +121,41 @@
           </label>
         </div>
       </section>
+
+      <!-- Spotify -->
+      <section class="card" id="spotify-card">
+        <div class="card-head">
+          <h2>Spotify</h2>
+          <span id="sp-badge" class="sp-badge" hidden>Lié</span>
+        </div>
+        <div id="sp-linked" hidden>
+          <p class="sp-user">Compte lié : <b id="sp-user"></b></p>
+          <p class="help">L'écran affiche ce qui joue sur ce compte Spotify (téléphone, PC…),
+            avec la pochette et les paroles.</p>
+          <button id="sp-unlink" class="btn ghost" type="button">Délier le compte</button>
+        </div>
+        <div id="sp-setup" hidden>
+          <p class="help sp-intro">Pour afficher ce que vous écoutez sur Spotify. À faire une seule fois :</p>
+          <ol class="steps">
+            <li>Ouvrez <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>
+              et connectez-vous avec votre compte Spotify.</li>
+            <li>Cliquez sur <b>Create app</b>. Nom : <i>Enceinte</i>, description : <i>Écran</i>.
+              Dans <b>Redirect URIs</b>, collez cette adresse puis cliquez sur <b>Add</b> :
+              <span class="sp-copy"><code id="sp-redirect"></code>
+              <button id="sp-copy" class="btn small" type="button">Copier</button></span></li>
+            <li>Cochez <b>Web API</b>, acceptez les conditions, puis <b>Save</b>.</li>
+            <li>Copiez le <b>Client ID</b> de l'appli et collez-le ici :</li>
+          </ol>
+          <div class="sp-form">
+            <input id="sp-client" type="text" placeholder="Client ID (32 caractères)"
+                   autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Client ID Spotify">
+            <button id="sp-link" class="btn primary" type="button">Lier mon compte</button>
+          </div>
+        </div>
+        <p id="sp-remote" class="help" hidden>La liaison se fait depuis le navigateur du PC où tourne
+          la simulation, à l'adresse <b>http://localhost:8080</b>.</p>
+        <p id="sp-msg" class="sp-msg" hidden></p>
+      </section>
     </div>
 
     <p id="install" class="install" hidden></p>

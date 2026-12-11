@@ -87,20 +87,28 @@ class SimClock:
         return self.start + timedelta(seconds=(time.monotonic() - self.t0) * self.speed)
 
 
-def make_media(args, kind: str) -> tuple[object, MediaService]:
+def make_media(args, kind: str, config_path=None) -> tuple[object, MediaService]:
     from ..media.covers import ItunesCovers
     from ..media.lyrics import LrclibClient
+    from ..media.spotify import AutoPlayer, SourceLyrics, SpotifyPlayer, TokenStore, token_path
 
     cache = cache_dir()
     online_lyrics = LrclibClient(cache / "lyrics")
     online_covers = ItunesCovers(cache / "covers")
+    # compte Spotify : pris en compte dès qu'il est lié (télécommande)
+    spotify = SpotifyPlayer(TokenStore(token_path(config_path))) if config_path else None
     if kind == "fake":
         from ..media.fake_player import FakeLyrics, FakePlayer
 
-        player = FakePlayer()
-        if args.online:
-            return player, MediaService(player, online_lyrics, online_covers)
-        return player, MediaService(player, FakeLyrics(), None)
+        fake = FakePlayer()
+        fake_lyrics = online_lyrics if args.online else FakeLyrics()
+        covers = online_covers if args.online else None
+        if spotify is None:
+            return fake, MediaService(fake, fake_lyrics, covers)
+        player = AutoPlayer(spotify, fake)
+        # morceaux Spotify : pochette fournie par Spotify, paroles en ligne
+        return player, MediaService(player, SourceLyrics(player, online_lyrics, fake_lyrics),
+                                    covers)
     if kind == "bluez":
         try:
             from ..media.bluez import BluezPlayer  # étape 4
@@ -108,6 +116,8 @@ def make_media(args, kind: str) -> tuple[object, MediaService]:
         except Exception as e:  # pas encore disponible / pas de D-Bus
             print(f"BlueZ indisponible ({e}) : aucune source de lecture", flush=True)
             player = NullPlayer()
+        if spotify is not None:   # Bluetooth prioritaire, Spotify sinon
+            player = AutoPlayer(spotify, player, prefer_other=True)
     else:
         player = NullPlayer()
     return player, MediaService(player, online_lyrics, online_covers)
@@ -153,7 +163,7 @@ class DisplayApp:
         self.dim = pygame.Surface((W, H))
         self.clock_src = SimClock(self.cfg["timezone"], args.time, args.speed)
         kind = args.player or ("fake" if args.dev else "bluez")
-        self.player, self.media = make_media(args, kind)
+        self.player, self.media = make_media(args, kind, self.cfg.path)
         self.ctrl = modes.ModeController(self.cfg["auto_delay_s"])
         self.scenes = {
             modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"], height=H),
@@ -239,6 +249,7 @@ class DisplayApp:
                 "duration_ms": t.duration_ms, "position_ms": st.position_at(),
                 "has_lyrics": snap.lyrics is not None,
                 "cover": self._cover_id[1] if snap.cover is not None else None,
+                "source": getattr(self.player, "source", None),
             }
         return out
 
@@ -395,6 +406,8 @@ class DisplayApp:
             self.cfg.save()
         self.control.stop()
         self.media.close()
+        if hasattr(self.player, "close"):
+            self.player.close()
         self.video_scene.stop()
 
 

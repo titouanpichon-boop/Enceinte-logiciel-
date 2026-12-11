@@ -6,7 +6,7 @@ télécommande installable sur le téléphone (PWA).
 
 Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
 [appairage](#3-appairer-le-téléphone) · [télécommande](#la-télécommande) ·
-[vidéos](#lécran-vidéo) ·
+[vidéos](#lécran-vidéo) · [Spotify](#spotify) ·
 [dépannage](#dépannage) · [sur un PC Windows 11](#sur-un-pc-windows-11) ·
 [essayer sur PC](#essayer-sur-pc)
 
@@ -356,6 +356,43 @@ GIF…), jusqu'à 1 Go. Vidéos gardées dans `/var/lib/enceinte/videos/`.
 À l'écran, ffmpeg décode la vidéo dans un processus séparé et n'est lancé
 que pendant l'affichage de la vidéo.
 
+## Spotify
+
+L'écran peut afficher ce qui joue sur votre compte Spotify (sur le
+téléphone, le PC ou n'importe quel appareil) : titre, artiste, pochette
+fournie par Spotify, paroles trouvées en ligne. En simulation sur le PC, le
+compte Spotify remplace le faux lecteur dès qu'il est lié ; sur l'enceinte, le
+Bluetooth reste prioritaire quand il joue.
+
+**Lier le compte (une fois)**, dans la télécommande ouverte sur le PC où tourne
+la simulation (http://localhost:8080), carte **Spotify** :
+
+1. Ouvrir https://developer.spotify.com/dashboard et se connecter avec son
+   compte Spotify.
+2. **Create app** : un nom (*Enceinte*), une description, et dans
+   **Redirect URIs** l'adresse affichée par la télécommande
+   (`http://127.0.0.1:8080/spotify/callback`, bouton **Copier**) → **Add**.
+   Cocher **Web API**, accepter, **Save**.
+3. Copier le **Client ID** de l'appli dans la télécommande, puis **Lier mon
+   compte** : Spotify demande d'accepter, puis renvoie à la télécommande.
+
+Bon à savoir :
+
+- Spotify impose l'adresse `127.0.0.1` (pas `localhost`) : la liaison se
+  fait donc depuis le navigateur du PC qui fait tourner la simulation.
+- Une appli Spotify personnelle accepte au plus 5 comptes, et Spotify peut
+  exiger que son propriétaire ait un compte **Premium**. Si la télécommande
+  reste sur « Aucune lecture » alors que Spotify joue, c'est la cause la plus
+  probable.
+- Lecture / pause / suivant depuis l'écran (touches Espace et N de la
+  simulation) : compte Premium nécessaire.
+- Les jetons sont gardés dans `spotify.json`, à côté des réglages
+  (`%LOCALAPPDATA%\Enceinte\donnees` sur Windows). **Délier le compte**
+  les efface. On peut aussi retirer l'accès dans les réglages du compte
+  Spotify (Applications).
+- Sur le Pi, la liaison depuis le téléphone n'est pas possible (adresse
+  127.0.0.1) : copier `spotify.json` du PC dans `/var/lib/enceinte/`.
+
 ## La télécommande
 
 ![Télécommande sur iPhone](docs/captures/telecommande-iphone.png)
@@ -456,7 +493,7 @@ enceinte/            code Python
   timeutil.py        heure locale, 12 h, a.m./p.m.
   modes.py           choix de la scène selon le mode (Heure, Musique, Auto, Vidéo)
   videos.py          vidéos : réception, conversion ffmpeg, bandes noires, vignettes
-  media/             métadonnées (BlueZ, faux lecteur), pochettes, paroles
+  media/             métadonnées (BlueZ, Spotify, faux lecteur), pochettes, paroles
   bt_agent.py        agent Bluetooth (appairage automatique)
   control.py         canal de commande télécommande → écran (socket Unix)
   display/           application d'écran (app.py, scènes heure/musique/aucune lecture/vidéo)

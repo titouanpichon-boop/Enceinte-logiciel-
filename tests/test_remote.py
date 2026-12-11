@@ -99,7 +99,11 @@ def test_no_external_resources():
     import re
     for f in ("index.html", "app.js", "style.css", "sw.js", "manifest.webmanifest"):
         txt = (STATIC / f).read_text("utf-8")
-        assert not re.search(r"https?://", txt), f
+        # un lien cliquable (<a href>) ou un texte n'est pas une ressource chargée
+        txt = re.sub(r'<a href="https://[^"]+"', "<a", txt)
+        loaded = re.search(r"""(src|href)\s*=\s*["']https?://|url\(\s*["']?https?://"""
+                           r"""|(fetch|open|importScripts)\(\s*["'`]https?://""", txt)
+        assert not loaded, f
 
 
 def test_display_offline_writes_config(tmp_path):

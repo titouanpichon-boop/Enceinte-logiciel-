@@ -21,6 +21,35 @@ body {
 main { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
 .col { display: contents; }                 /* téléphone : une seule colonne */
 .col > .colors-card { order: 2; }           /* … avec les couleurs tout en bas */
+/* Spotify */
+.sp-badge { font-size: 12px; font-weight: 700; color: #1ed760; background: rgba(30,215,96,.12);
+            padding: 4px 10px; border-radius: 999px; }
+.sp-user { margin: 0 0 4px; font-size: 16px; }
+.sp-intro { margin-top: 0; }
+.steps { margin: 8px 0 12px; padding-left: 22px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.steps li { margin-bottom: 8px; }
+.steps a { color: #1ed760; }
+.sp-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; background: #2a2a31;
+       padding: 4px 8px; border-radius: 8px; word-break: break-all; -webkit-user-select: all; user-select: all; }
+.sp-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.sp-form input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: #24242a;
+                 border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; -webkit-user-select: text; user-select: text; }
+.sp-form input:focus { outline: 2px solid #1ed760; outline-offset: 1px; }
+.btn { appearance: none; font: inherit; font-size: 15px; font-weight: 650; border-radius: 12px; padding: 11px 16px;
+       border: 1px solid var(--line); background: #2a2a31; color: var(--text); cursor: pointer; }
+.btn.small { padding: 5px 10px; font-size: 13px; border-radius: 9px; }
+.btn.primary { background: #1ed760; border-color: #1ed760; color: #08110b; }
+.btn.ghost { background: transparent; margin-top: 4px; }
+.btn:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { background: #34343c; }
+  .btn.primary:hover { background: #3be477; }
+}
+.sp-msg { margin: 12px 0 0; font-size: 14px; padding: 10px 12px; border-radius: 12px; background: #2a2a31; }
+.sp-msg.ok { background: rgba(30,215,96,.14); color: #8ff0b0; }
+.sp-msg.err { background: rgba(229,163,58,.14); color: #f3c47c; }
+
 .install { order: 3; }
 
 /* Ordinateur (Windows, Mac) et tablette en largeur : deux colonnes */

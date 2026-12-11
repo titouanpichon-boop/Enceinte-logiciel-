@@ -12,6 +12,13 @@ API :
   DELETE /api/videos/<id>    supprimer
   GET  /api/videos/<id>/thumb  vignette JPEG
 
+Spotify (liaison du compte, depuis la télécommande ouverte sur le PC) :
+  GET  /api/spotify          {"linked", "user", "client_id", "redirect_uri"}
+  POST /api/spotify          {"client_id": "…"} identifiant de l'appli Spotify
+  GET  /spotify/login        redirige vers l'autorisation Spotify
+  GET  /spotify/callback     retour de Spotify (enregistre les jetons)
+  POST /api/spotify/unlink   délier le compte
+
 Réglages vidéo (POST /api/settings) : "video" (identifiant ou null),
 "video_pos" (cadrage 0..100), "auto_idle" ("clock" ou "video"),
 "video_clock" (heure en bas de la vidéo, true/false), et le mode
@@ -27,12 +34,17 @@ from __future__ import annotations
 
 import argparse
 import base64
+import secrets
+import threading
+import time
+import urllib.parse
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
 
 from .. import control, videos
-from ..config import SCREEN_H, SCREEN_W, Config, MODES
+from ..config import SCREEN_H, SCREEN_W, Config, MODES, default_path
+from ..media import spotify
 
 STATIC = Path(__file__).resolve().parent / "static"
 SETTABLE = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
@@ -181,6 +193,81 @@ def create_app(socket=None, config_path=None, videos_root=None) -> Flask:
         resp = send_file(p, mimetype="image/jpeg")
         resp.headers["Cache-Control"] = "max-age=86400"
         return resp
+
+    # -- Spotify ---------------------------------------------------------------
+    store = spotify.TokenStore(spotify.token_path(Path(config_path) if config_path
+                                                  else default_path()))
+    app.config["spotify_store"] = store
+    pending: dict[str, tuple[str, str, float]] = {}   # state → (verifier, redirect, heure)
+    pending_lock = threading.Lock()
+
+    def request_port() -> int:
+        host = request.host or ""
+        if host.startswith("[") or host.count(":") != 1:
+            return 80
+        try:
+            return int(host.rsplit(":", 1)[1])
+        except ValueError:
+            return 80
+
+    def is_loopback() -> bool:
+        return (request.host or "").split(":")[0] in ("localhost", "127.0.0.1", "[::1]")
+
+    @app.get("/api/spotify")
+    def spotify_state():
+        data = store.load()
+        return jsonify(linked=bool(data.get("refresh_token")), user=data.get("user"),
+                       client_id=data.get("client_id"), local=is_loopback(),
+                       redirect_uri=spotify.redirect_uri(request_port()))
+
+    @app.post("/api/spotify")
+    def spotify_client():
+        body = request.get_json(silent=True) or {}
+        cid = (body.get("client_id") or "").strip()
+        if not spotify.valid_client_id(cid):
+            return jsonify(error="Client ID invalide : 32 caractères (chiffres et lettres a à f)"), 400
+        data = store.load()
+        if data.get("client_id") != cid:   # autre appli : anciens jetons inutilisables
+            store.unlink()
+        store.update(client_id=cid)
+        return spotify_state()
+
+    @app.post("/api/spotify/unlink")
+    def spotify_unlink():
+        store.unlink()
+        return spotify_state()
+
+    @app.get("/spotify/login")
+    def spotify_login():
+        cid = store.load().get("client_id")
+        if not cid:
+            return redirect("/?spotify=" + urllib.parse.quote("Indiquez d'abord le Client ID"))
+        verifier, challenge = spotify.make_pkce()
+        state = secrets.token_urlsafe(16)
+        redir = spotify.redirect_uri(request_port())
+        with pending_lock:
+            now = time.time()
+            for k in [k for k, v in pending.items() if now - v[2] > 600]:
+                del pending[k]
+            pending[state] = (verifier, redir, now)
+        return redirect(spotify.authorize_url(cid, redir, state, challenge))
+
+    @app.get(spotify.CALLBACK_PATH)
+    def spotify_callback():
+        with pending_lock:
+            entry = pending.pop(request.args.get("state", ""), None)
+        if request.args.get("error"):
+            msg = "Liaison annulée" if request.args["error"] == "access_denied" \
+                else "Spotify a refusé : " + request.args["error"]
+        elif entry is None or not request.args.get("code"):
+            msg = "Liaison expirée, recommencez"
+        else:
+            try:
+                data = store.exchange(request.args["code"], entry[0], entry[1])
+                return redirect("/?spotify=ok&user=" + urllib.parse.quote(data.get("user") or ""))
+            except (spotify.SpotifyError, OSError) as e:
+                msg = f"Échec de la liaison : {e}"
+        return redirect("/?spotify=" + urllib.parse.quote(msg))
 
     # -- PWA (fichiers statiques, aucune ressource externe) -----------------
     @app.get("/")
