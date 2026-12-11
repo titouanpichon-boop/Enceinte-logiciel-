@@ -255,10 +255,10 @@ titre défilant), un avec paroles en anglais.
 
 ![Écran de l'heure](docs/captures/heure-planche.png)
 
-- Fond de couleur sur tout le carré (rouge par défaut), plus sombre vers les
-  bords.
+- Fond de couleur uni sur tout le carré (rouge par défaut).
 - Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
-  tuiles très bombées (deux chiffres pour 10, 11 et 12).
+  tuiles aux coins arrondis, très bombées, avec une ombre douce (deux
+  chiffres pour 10, 11 et 12).
 - En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. »
   (police droite et arrondie Nunito Black).
 - Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par

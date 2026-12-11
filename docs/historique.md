@@ -124,6 +124,14 @@ simulation plus simple à lancer.
 - Script non essayé sur un vrai Windows (pas de PowerShell disponible
   ici) : à valider au premier lancement.
 
+## Heure plus esthétique (11 décembre 2026)
+
+Trois prototypes montrés en images (A « Affiné », B « Minutes en points »
+sur le bord du carré, C « Pastilles » rondes). Choix : **A** — fond uni
+(plus de vignette sombre sur les bords), tuiles aux coins arrondis avec
+une ombre douce portée vers le bas, éclairage plus doux, ligne du bas un
+peu plus fine avec une ombre noire légère.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

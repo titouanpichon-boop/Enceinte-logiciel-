@@ -1,5 +1,6 @@
-"""Écran de l'heure : fond de couleur plein carré et chiffre de l'heure en
-mosaïque de tuiles posées sur une sphère (effet bombé). En bas, discrètement,
+"""Écran de l'heure : fond de couleur uni sur tout le carré et chiffre de
+l'heure en mosaïque de tuiles arrondies posées sur une sphère (effet bombé),
+avec une ombre douce. En bas, discrètement,
 l'heure complète « 10:09 a.m. ».
 
 L'image de fond + mosaïque est calculée avec numpy une fois par heure (ou au
@@ -106,53 +107,73 @@ def build_mosaic(size: int, bmp: np.ndarray, tile_color=DEFAULT_TILE_COLOR,
     return _to_surface(out)
 
 
-def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
+TILE_RADIUS = 0.16         # arrondi des coins des tuiles (fraction de la hauteur de cellule)
+SHADOW_OFFSET = (0.012, 0.028)   # ombre portée des tuiles (vers le bas, unités du carré)
+SHADOW_STRENGTH = 0.38
+
+
+def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0):
+    """Distance signée au bord de la tuile allumée la plus proche (négative
+    dedans), en hauteurs de cellule, plus les termes d'éclairage."""
     rows, cols = bmp.shape
     cell_w, cell_h, cx, cy = grid
-    u, v = x * dial_scale, y * dial_scale  # unités « cadran »
+    u, v = (x - ox) * dial_scale, (y - oy) * dial_scale  # unités « cadran »
 
     # Projection sphérique : le chiffre est posé sur une sphère vue de face.
     rho = np.sqrt(u * u + v * v) / SPHERE_R
-    on_sphere = rho < 0.999
     rho_c = np.clip(rho, 1e-6, 0.999)
     # ≥ 1, croît vers les bords → compression ; BULGE accentue le contraste
     # entre le centre (agrandi) et les bords (écrasés).
     k = (np.arcsin(rho_c) / rho_c) ** BULGE
-    su, sv = u * k, v * k
-    nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
-
-    gx = su / cell_w + cx
-    gy = sv / cell_h + cy
+    gx = u * k / cell_w + cx
+    gy = v * k / cell_h + cy
     ci = np.floor(gx).astype(np.int32)
     cj = np.floor(gy).astype(np.int32)
     fx, fy = gx - ci, gy - cj
-    inside = on_sphere & (ci >= 0) & (ci < cols) & (cj >= 0) & (cj < rows)
+    inside = (rho < 0.999) & (ci >= 0) & (ci < cols) & (cj >= 0) & (cj < rows)
     on = np.zeros_like(inside)
     on[inside] = bmp[cj[inside], ci[inside]]
-    jx, jy = JOINT_X / 2, JOINT_Y / 2
-    tile = on & (fx > jx) & (fx < 1 - jx) & (fy > jy) & (fy < 1 - jy)
 
-    # Fond : léger halo au centre, plus sombre vers les bords et les coins
-    r = np.sqrt(x * x + y * y)
-    bg_shade = 1.06 - 0.42 * _smoothstep(0.15, 1.45, r) - 0.04 * y
-    img = bg[None, None, :] * bg_shade[..., None]
+    # rectangle aux coins arrondis, joints compris
+    aspect = cell_w / cell_h
+    px, py = (fx - 0.5) * aspect, fy - 0.5
+    hx, hy = (1 - JOINT_X) / 2 * aspect, (1 - JOINT_Y) / 2
+    r = TILE_RADIUS
+    qx, qy = np.abs(px) - (hx - r), np.abs(py) - (hy - r)
+    d = (np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2)
+         + np.minimum(np.maximum(qx, qy), 0) - r)
+    d = np.where(on, d, 1.0)
+    nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
+    return d, u, v, nz, fy
 
-    # Tuiles : éclairage sphérique, reflet spéculaire, biseau haut/bas
-    lam = 0.42 + 0.58 * nz ** 1.2
-    bevel = 0.10 * (0.5 - fy) + 0.04 * (0.5 - fx)
-    spec = 0.22 * np.exp(-((u + 0.38) ** 2 + (v + 0.45) ** 2) / 0.18)
-    tile_rgb = base[None, None, :] * (lam + bevel)[..., None] + 255.0 * spec[..., None]
-    return np.where(tile[..., None], tile_rgb, img)
+
+def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
+    d, u, v, nz, fy = _tile_distance(x, y, bmp, grid, dial_scale)
+
+    # Fond uni (pas de vignette), assombri sous l'ombre douce des tuiles
+    img = np.broadcast_to(bg, x.shape + (3,)).astype(np.float32)
+    ds = _tile_distance(x, y, bmp, grid, dial_scale, *SHADOW_OFFSET)[0]
+    shadow = 1 - _smoothstep(-0.10, 0.30, ds)
+    img = img * (1 - SHADOW_STRENGTH * shadow)[..., None]
+
+    # Tuiles : éclairage sphérique, léger biseau sur le pourtour, reflet
+    lam = 0.55 + 0.45 * nz ** 1.2
+    edge = _smoothstep(-0.10, 0.0, d)
+    top = 0.07 * (0.5 - fy)
+    spec = 0.14 * np.exp(-((u + 0.38) ** 2 + (v + 0.45) ** 2) / 0.18)
+    tile_rgb = base[None, None, :] * (lam + top - 0.10 * edge)[..., None] + 255.0 * spec[..., None]
+
+    alpha = 1 - _smoothstep(-0.012, 0.012, d)   # bord net, anticrénelé
+    return img * (1 - alpha[..., None]) + tile_rgb * alpha[..., None]
 
 
 def draw_label(surf: pygame.Surface, label: str, size: int,
                color, bg_color=DEFAULT_BG_COLOR) -> None:
     """Ligne discrète en bas du carré (ex. « 10:09 a.m. »)."""
-    font = fonts.get("rounded", int(size * 0.054))
+    font = fonts.get("rounded", int(size * 0.050))
     cx, cy = size / 2, size / 2 * (1 + LABEL_Y)
-    shade = tuple(int(c * 0.40) for c in parse_color(bg_color, DEFAULT_BG_COLOR))
-    shadow = font.render(label, True, shade)
-    shadow.set_alpha(150)
+    shadow = font.render(label, True, (0, 0, 0))
+    shadow.set_alpha(70)
     text = font.render(label, True, color)
     text.set_alpha(225)
     surf.blit(shadow, shadow.get_rect(center=(cx + 1, cy + 2)))
