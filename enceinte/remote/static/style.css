@@ -50,6 +50,12 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .sp-msg.ok { background: rgba(30,215,96,.14); color: #8ff0b0; }
 .sp-msg.err { background: rgba(229,163,58,.14); color: #f3c47c; }
 
+/* Enceinte injoignable : que faire */
+.offline-help { border-color: #e5a33a; background: rgba(229,163,58,.10); }
+.offline-help .title { white-space: normal; margin-bottom: 6px; }
+.offline-help .help { margin: 0; font-size: 15px; color: var(--text); line-height: 1.5; }
+@media (min-width: 900px) { .offline-help { grid-column: 1 / -1; } }
+
 .install { order: 3; }
 
 /* Ordinateur (Windows, Mac) et tablette en largeur : deux colonnes */
@@ -155,6 +161,7 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bord
 .presets button::after { content: ""; position: absolute; inset: 28%; border-radius: 4px; background: var(--tile); }
 .presets button[aria-pressed="true"] { border-color: #fff; }
 .colors { display: flex; gap: 18px; }
+.presets-gap { height: 14px; }
 .colors label { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 input[type=color] { -webkit-appearance: none; appearance: none; width: 44px; height: 44px; border: 1px solid var(--line);
                     border-radius: 12px; padding: 0; background: none; cursor: pointer; }
@@ -190,4 +197,4 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
 #video-settings { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 
 .install { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.45; margin: 4px 8px 0; }
-.offline main > section:not(.now) { opacity: .55; }
+.offline main section:not(.now):not(.offline-help) { opacity: .55; }

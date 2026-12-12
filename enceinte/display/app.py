@@ -39,6 +39,7 @@ from .fader import Fader  # noqa: E402
 from .scenes.clock import ClockScene  # noqa: E402
 from .scenes.idle import IdleScene  # noqa: E402
 from .scenes.music import MusicScene  # noqa: E402
+from .scenes.tileclock import TileClockScene  # noqa: E402
 from .scenes.video import VideoScene  # noqa: E402
 
 FPS = 30
@@ -46,7 +47,7 @@ TOAST_S = 1.6
 TAP_DEBOUNCE_S = 0.5
 SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
 REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
-               "video", "video_pos", "auto_idle", "video_clock"}
+               "video", "video_pos", "auto_idle", "video_clock", "clock_style", "clock_24h"}
 
 
 def parse_args(argv=None):
@@ -166,7 +167,7 @@ class DisplayApp:
         self.player, self.media = make_media(args, kind, self.cfg.path)
         self.ctrl = modes.ModeController(self.cfg["auto_delay_s"])
         self.scenes = {
-            modes.CLOCK: ClockScene(S, self.cfg["tile_color"], self.cfg["bg_color"], height=H),
+            modes.CLOCK: self._make_clock(),
             modes.MUSIC: MusicScene(S, H),
             modes.IDLE: IdleScene(S, H),
             modes.VIDEO: VideoScene(S, Library(args.videos, size=S, height=H), height=H),
@@ -187,6 +188,14 @@ class DisplayApp:
         self.backlight = Backlight() if not args.dev else None
         self._hw_brightness = None
         self._apply_backlight()
+
+    def _make_clock(self):
+        """Écran de l'heure selon le réglage : « 03:42 » animé, ou « 3 » seul."""
+        c = self.cfg
+        if c["clock_style"] == "hhmm":
+            return TileClockScene(self.w, c["tile_color"], c["bg_color"], height=self.h,
+                                  use_24h=c["clock_24h"])
+        return ClockScene(self.w, c["tile_color"], c["bg_color"], height=self.h)
 
     @property
     def video_scene(self) -> VideoScene:
@@ -210,8 +219,18 @@ class DisplayApp:
         after = self.cfg.data
         if after["mode"] != before["mode"]:
             self.show_toast(modes.LABELS[after["mode"]])
-        if (after["tile_color"], after["bg_color"]) != (before["tile_color"], before["bg_color"]):
+        if after["clock_style"] != before["clock_style"]:
+            self.scenes[modes.CLOCK] = self._make_clock()
+            self.scenes[modes.CLOCK].prepare(self.clock_src.now().hour)
+            if self.current == modes.CLOCK:
+                self.fader.start(self.canvas)
+                self.scenes[modes.CLOCK].enter()
+            self._force = True
+        elif (after["tile_color"], after["bg_color"]) != (before["tile_color"], before["bg_color"]):
             self.scenes[modes.CLOCK].set_colors(after["tile_color"], after["bg_color"])
+        if after["clock_24h"] != before["clock_24h"] and hasattr(self.scenes[modes.CLOCK], "set_24h"):
+            self.scenes[modes.CLOCK].set_24h(after["clock_24h"])
+            self._force = True
         if (after["video"], after["video_pos"]) != (before["video"], before["video_pos"]):
             self.video_scene.configure(after["video"], after["video_pos"])
         if after["video_clock"] != before["video_clock"]:

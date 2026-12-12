@@ -31,11 +31,14 @@ DEFAULTS: dict = {
     "video_pos": 50,          # cadrage de la vidéo à l'écran, 0..100 (50 = centre)
     "auto_idle": "clock",     # mode Auto sans musique : clock (heure) ou video
     "video_clock": True,      # heure en petit en bas de la vidéo
+    "clock_style": "hhmm",    # écran de l'heure : hhmm (« 03:42 » animé) ou hour (« 3 » seul)
+    "clock_24h": False,       # format 24 h (« 15:42 ») au lieu de 12 h (« 03:42 p.m. »)
     # orientation : « auto » = écran en hauteur (600 × 1024) ; sinon angle
     # dont l'écran est tourné dans le sens horaire (0, 90, 180, 270)
     "rotation": "auto",
 }
 ROTATIONS = (0, 90, 180, 270)
+CLOCK_STYLES = ("hhmm", "hour")
 SCREEN_W, SCREEN_H = 600, 1024   # image affichée : écran 7" posé en hauteur
 
 
@@ -99,6 +102,9 @@ def validate(cfg: dict) -> dict:
     except (TypeError, ValueError):
         cfg["video_pos"] = DEFAULTS["video_pos"]
     cfg["video_clock"] = bool(cfg["video_clock"])
+    cfg["clock_24h"] = bool(cfg["clock_24h"])
+    if cfg["clock_style"] not in CLOCK_STYLES:
+        cfg["clock_style"] = DEFAULTS["clock_style"]
     if cfg["auto_idle"] not in AUTO_IDLE:
         cfg["auto_idle"] = DEFAULTS["auto_idle"]
     rot = cfg["rotation"]

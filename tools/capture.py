@@ -34,8 +34,13 @@ def build_clock(args):
     else:
         now = datetime.now()
     colors = {k: v for k, v in (("tile_color", args.color), ("bg_color", args.bg)) if v}
-    scene = ClockScene(args.w, height=args.h, **colors)
-    scene.update(now, 0)
+    if args.hour_only:   # ancien style : le chiffre de l'heure seul
+        scene = ClockScene(args.w, height=args.h, **colors)
+        scene.update(now, 0)
+    else:                # « 03:42 » en tuiles animées
+        from enceinte.display.scenes.tileclock import TileClockScene
+        scene = TileClockScene(args.w, height=args.h, use_24h=args.h24, **colors)
+        scene.settle(now)
     return scene, f"clock-{now:%H%M}"
 
 
@@ -71,6 +76,8 @@ def main() -> None:
     p.add_argument("--time", default=None, help="HH:MM[:SS] (clock)")
     p.add_argument("--size", default="600x1024", help="largeur×hauteur de l'écran")
     p.add_argument("--color", default=None, help="couleur des tuiles #RRGGBB (clock)")
+    p.add_argument("--hour-only", action="store_true", help="clock : chiffre de l'heure seul")
+    p.add_argument("--24h", dest="h24", action="store_true", help="clock : format 24 h")
     p.add_argument("--bg", default=None, help="couleur du fond #RRGGBB (clock)")
     p.add_argument("--track", type=int, default=0, help="morceau du faux lecteur (music)")
     p.add_argument("--pos", type=float, default=30.0, help="position en secondes (music)")

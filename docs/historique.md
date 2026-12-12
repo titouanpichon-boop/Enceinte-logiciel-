@@ -165,6 +165,22 @@ Demande : lier son compte Spotify sur le PC.
   l'écran : Premium.
 - Non essayé avec un vrai compte : testé avec un Spotify simulé.
 
+## Heures et minutes animées (12 décembre 2026)
+
+Demande, avec une vidéo de la montre qui a inspiré le design (cadran
+bombé « Seconds display » en tuiles) : ajouter les minutes, format 00:00,
+avec les animations de la montre.
+
+- Écran de l'heure « 03:42 » : heures en haut, minutes en bas (écran en
+  hauteur), deux points entre les deux qui clignotent chaque seconde.
+- Comme l'écran de la montre : tuiles éteintes visibles en gris léger,
+  changement de chiffre en vague de tuiles (gauche → droite), vague
+  d'allumage à l'arrivée sur l'écran.
+- 12 h par défaut (« 03:42 » + « p.m. »), 24 h en option ; l'ancien style
+  (chiffre de l'heure seul) reste disponible dans la télécommande.
+- Calcul une fois par jeu de couleurs (~0,8 s sur PC), puis 1 à 3 ms par
+  image : à mesurer sur le Pi avec `tools/bench.py`.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

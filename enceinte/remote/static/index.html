@@ -23,6 +23,12 @@
       <span id="link" class="link" role="status"><i></i><span>Connexion…</span></span>
     </header>
 
+    <!-- Affiché quand l'enceinte (ou la simulation) ne répond pas -->
+    <section id="offline-help" class="card offline-help" role="alert" hidden>
+      <p class="title" id="offline-title">L'enceinte ne répond pas</p>
+      <p id="offline-text" class="help"></p>
+    </section>
+
     <div class="col">
       <!-- Aperçu de ce qui est affiché -->
       <section class="card now" aria-live="polite">
@@ -77,7 +83,16 @@
 
       <!-- Couleurs de l'heure -->
       <section class="card colors-card">
-        <h2>Couleurs de l'heure</h2>
+        <h2>Écran de l'heure</h2>
+        <label class="row">
+          <span>Heures et minutes (03:42, animé)</span>
+          <input id="clock-hhmm" type="checkbox" role="switch" class="switch">
+        </label>
+        <label class="row">
+          <span>Format 24 h</span>
+          <input id="clock-24h" type="checkbox" role="switch" class="switch">
+        </label>
+        <div class="presets-gap"></div>
         <div class="presets" id="presets"></div>
         <div class="colors">
           <label><input id="tile" type="color"> Tuiles</label>

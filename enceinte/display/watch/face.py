@@ -125,9 +125,10 @@ SHADOW_OFFSET = (0.012, 0.028)   # ombre portée des tuiles (vers le bas, unité
 SHADOW_STRENGTH = 0.38
 
 
-def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0):
+def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0, cells=False):
     """Distance signée au bord de la tuile allumée la plus proche (négative
-    dedans), en hauteurs de cellule, plus les termes d'éclairage."""
+    dedans), en hauteurs de cellule, plus les termes d'éclairage.
+    cells=True : renvoie aussi la cellule (colonne, ligne) de chaque point."""
     rows, cols = bmp.shape
     cell_w, cell_h, cx, cy, ay = grid
     u, v = (x - ox) * dial_scale, (y - oy) * dial_scale  # unités « cadran »
@@ -158,6 +159,8 @@ def _tile_distance(x, y, bmp, grid, dial_scale, ox=0.0, oy=0.0):
          + np.minimum(np.maximum(qx, qy), 0) - r)
     d = np.where(on, d, 1.0)
     nz = np.sqrt(1 - rho_c * rho_c)       # normale de la sphère (éclairage)
+    if cells:
+        return d, u, v, nz, fy, np.where(on, cj * cols + ci, -1)
     return d, u, v, nz, fy
 
 
@@ -171,15 +174,18 @@ def _mosaic_band(x, y, bmp, grid, bg, base, dial_scale):
     shadow = 1 - _smoothstep(-0.10, 0.30, ds)
     img = img * (1 - SHADOW_STRENGTH * shadow)[..., None]
 
-    # Tuiles : éclairage sphérique, léger biseau sur le pourtour, reflet
+    tile_rgb = _tile_rgb(base, d, u, v, nz, fy)
+    alpha = 1 - _smoothstep(-0.012, 0.012, d)   # bord net, anticrénelé
+    return img * (1 - alpha[..., None]) + tile_rgb * alpha[..., None]
+
+
+def _tile_rgb(base, d, u, v, nz, fy):
+    """Couleur des tuiles : éclairage sphérique, léger biseau sur le pourtour, reflet."""
     lam = 0.55 + 0.45 * nz ** 1.2
     edge = _smoothstep(-0.10, 0.0, d)
     top = 0.07 * (0.5 - fy)
     spec = 0.14 * np.exp(-((u + 0.38) ** 2 + (v + 0.45) ** 2) / 0.18)
-    tile_rgb = base[None, None, :] * (lam + top - 0.10 * edge)[..., None] + 255.0 * spec[..., None]
-
-    alpha = 1 - _smoothstep(-0.012, 0.012, d)   # bord net, anticrénelé
-    return img * (1 - alpha[..., None]) + tile_rgb * alpha[..., None]
+    return base[None, None, :] * (lam + top - 0.10 * edge)[..., None] + 255.0 * spec[..., None]
 
 
 def label_y(width: int, height: int) -> float:

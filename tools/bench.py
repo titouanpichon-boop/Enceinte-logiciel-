@@ -118,6 +118,17 @@ def main():
     mean, p95, worst = frames(clock, surf, lambda i: datetime(2026, 12, 7, 11, i % 60))
     rows.append(("Heure : image (moy / 95 % / max)", f"{mean:.1f} / {p95:.1f} / {worst:.1f}"))
 
+    from enceinte.display.scenes.tileclock import TileClockScene
+    tc = TileClockScene(SIZE, height=HEIGHT)
+    t0 = time.perf_counter()
+    tc._build(tc._key())
+    rows.append(("Heure 03:42 : construction des tuiles", ms(t0)))
+    tc.enter()
+    mean, p95, worst = frames(tc, surf, lambda i: datetime(2026, 12, 7, 15, 42, i % 60,
+                                                         (i * 33_000) % 1_000_000))
+    rows.append(("Heure 03:42 animée : image (moy / 95 % / max)",
+                 f"{mean:.1f} / {p95:.1f} / {worst:.1f}"))
+
     player = FakePlayer(start_index=0, start_ms=30_000)
     st = player.snapshot()
     lyr = FakeLyrics().fetch(st.track)

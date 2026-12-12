@@ -43,11 +43,24 @@ async function api(method, path, body) {
   }
 }
 
+const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
 function setLink(kind, text) {
   const el = $("link");
   el.className = "link " + kind;
   el.querySelector("span").textContent = text;
   document.body.classList.toggle("offline", kind !== "ok");
+  // que faire ? (la page s'ouvre depuis le cache du navigateur même enceinte arrêtée)
+  const unreachable = text === "Enceinte injoignable";
+  $("offline-help").hidden = !unreachable;
+  if (unreachable) {
+    $("offline-title").textContent = LOCAL ? "La simulation n'est pas lancée" : "L'enceinte ne répond pas";
+    $("offline-text").textContent = LOCAL
+      ? "Double-cliquez sur l'icône « Enceinte (simulation) » du Bureau et gardez sa fenêtre ouverte. "
+        + "Cette page se reconnecte toute seule en quelques secondes."
+      : "Vérifiez que l'enceinte est branchée et allumée, et que ce téléphone ou ce PC est sur le même Wi-Fi "
+        + "qu'elle (pas en 4G/5G). Cette page se reconnecte toute seule.";
+  }
 }
 
 async function poll() {
@@ -64,6 +77,7 @@ async function poll() {
     setLink("ko", "Enceinte injoignable");
   }
   if (!document.hidden) pollTimer = setTimeout(poll, POLL_MS);
+  else pollTimer = null;
 }
 
 const pendingSend = {};
@@ -252,6 +266,8 @@ function render() {
   $("pos-val").textContent = posLabel(Number($("video-pos").value));
   if (!busy.has("auto-idle")) $("auto-idle").checked = s.auto_idle === "video";
   $("video-clock").checked = s.video_clock !== false;
+  $("clock-hhmm").checked = s.clock_style !== "hour";
+  $("clock-24h").checked = !!s.clock_24h;
   renderVideos();
   for (const b of $("presets").children) {
     const p = PRESETS[b.dataset.i];
@@ -383,6 +399,8 @@ function bind() {
     b.addEventListener("click", () => send({ mode: b.dataset.mode }, true));
   }
   $("lyrics").addEventListener("change", (e) => send({ lyrics: e.target.checked }, true));
+  $("clock-hhmm").addEventListener("change", (e) => send({ clock_style: e.target.checked ? "hhmm" : "hour" }, true));
+  $("clock-24h").addEventListener("change", (e) => send({ clock_24h: e.target.checked }, true));
   $("video-clock").addEventListener("change", (e) => send({ video_clock: e.target.checked }, true));
   $("auto-idle").addEventListener("change", (e) => send({ auto_idle: e.target.checked ? "video" : "clock" }, true));
   $("video-file").addEventListener("change", (e) => {
@@ -493,7 +511,7 @@ function installHint() {
 
 // valeurs par défaut le temps de la première réponse
 state = { mode: "auto", lyrics: true, brightness: 100, auto_delay_s: 10,
-          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock", video_clock: true,
+          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock", video_clock: true, clock_style: "hhmm", clock_24h: false,
           scene: null, player: null, time: null };
 bind();
 render();

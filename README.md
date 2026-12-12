@@ -256,22 +256,32 @@ titre défilant), un avec paroles en anglais.
 
 ![Écran de l'heure](docs/captures/heure-planche.png)
 
-- Fond de couleur uni sur tout l'écran (rouge par défaut).
-- Format 12 h : le chiffre de l'heure en grand et centré, en mosaïque de
-  tuiles aux coins arrondis, très bombées, avec une ombre douce (deux
-  chiffres pour 10, 11 et 12).
-- En bas, discrètement, l'heure complète : « 10:09 a.m. », « 3:42 p.m. »
-  (police droite et arrondie Nunito Black).
-- Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
-  défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut). En bas à
-  droite de la planche, un exemple doré sur bleu nuit.
-- Le fond et la mosaïque sont calculés une fois par heure (numpy) puis mis en
-  cache. L'image de l'heure suivante est préparée en tâche de fond à partir
-  de hh:58. Seule la petite ligne du bas est redessinée chaque minute.
+![Animation de l'heure](docs/captures/heure-animee.gif)
 
-Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`.
-`BULGE` règle la force de l'effet bombé, `DIAL_SCALE` la taille du chiffre
-(plus grand = plus petit), `LABEL_Y` la position de la ligne du bas.
+- **Heures et minutes « 03:42 »** en grandes tuiles bombées (les heures en
+  haut, les minutes en bas), inspirées de l'écran d'une montre :
+  - les tuiles éteintes restent visibles en gris léger ;
+  - quand une minute passe, les tuiles changent en **vague** de gauche à
+    droite ;
+  - les **deux points** entre heures et minutes clignotent chaque seconde ;
+  - en arrivant sur l'écran de l'heure, les tuiles s'allument en vague.
+- Format 12 h par défaut (« 03:42 », avec « p.m. » en petit en bas), ou
+  24 h (« 15:42 ») : interrupteur **Format 24 h** de la télécommande.
+- L'ancien style (le chiffre de l'heure seul, très grand, et « 3:42 p.m. »
+  en bas) reste disponible : décocher **Heures et minutes** dans la carte
+  « Écran de l'heure » de la télécommande.
+- Fond de couleur uni sur tout l'écran (rouge par défaut), tuiles aux coins
+  arrondis avec une ombre douce.
+- Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
+  défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut).
+- Calcul (numpy) une seule fois par jeu de couleurs : une image « tuiles
+  éteintes » et un petit morceau d'image par tuile allumée. Ensuite chaque
+  image ne fait que coller les tuiles (1 à 3 ms sur PC).
+
+Réglages de forme : constantes en tête de `enceinte/display/watch/face.py`
+(`BULGE` : effet bombé, `TILE_RADIUS` : arrondi des tuiles) et de
+`enceinte/display/watch/tiles.py` (`GHOST` : tuiles éteintes, `FADE_S` et
+`WAVE_S` : vitesse de l'animation).
 
 ## L'écran musique
 
@@ -472,6 +482,7 @@ d'écritures.
 
 ```json
 { "mode": "auto", "lyrics": true, "brightness": 100, "auto_delay_s": 10,
+  "clock_style": "hhmm", "clock_24h": false,
   "timezone": "Europe/Paris", "tile_color": "#F3E7D3", "bg_color": "#D8283A",
   "video": null, "video_pos": 50, "auto_idle": "clock", "video_clock": true,
   "rotation": "auto" }

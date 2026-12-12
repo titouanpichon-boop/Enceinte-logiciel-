@@ -48,7 +48,7 @@ from ..media import spotify
 
 STATIC = Path(__file__).resolve().parent / "static"
 SETTABLE = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
-            "video", "video_pos", "auto_idle", "video_clock"}
+            "video", "video_pos", "auto_idle", "video_clock", "clock_style", "clock_24h"}
 MAX_UPLOAD = 1 << 30   # 1 Go
 
 
