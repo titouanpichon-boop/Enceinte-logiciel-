@@ -67,7 +67,7 @@ def setup_environment(data: Path) -> None:
 def relaunch(argv, extra) -> None:
     """Relance ce programme (nouveau code) dans un autre processus."""
     args = [a for a in (sys.argv[1:] if argv is None else argv)
-            if a not in ("--wait", "--no-update", "--no-browser")]
+            if a not in ("--wait", "--no-update")]
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args, *extra],
                      cwd=str(ROOT), creationflags=miseajour.NO_WINDOW)
 
