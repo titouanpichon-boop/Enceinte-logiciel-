@@ -122,6 +122,28 @@ def show_error(message: str) -> None:
             pass
 
 
+def update_running_instance(port: int) -> bool:
+    """La simulation tourne déjà (fenêtre ouverte, peut-être cachée) : si une
+    nouvelle version existe, on lui demande de se mettre à jour elle-même
+    (même chose que le bouton « Mettre à jour maintenant »)."""
+    import json
+    import urllib.request
+    available, latest = miseajour.update_available(ROOT)
+    if not available:
+        return False
+    base = f"http://127.0.0.1:{port}"
+    try:
+        req = urllib.request.Request(base + "/api/update", data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            ok = resp.status == 202
+        print("Mise à jour de la simulation ouverte…" if ok else "Mise à jour refusée")
+        return ok
+    except OSError:
+        # ancienne version sans mise à jour depuis la télécommande : rien à faire ici
+        print("La simulation ouverte ne peut pas se mettre à jour : fermez-la puis rouvrez l'icône.")
+        return False
+
+
 def local_ip() -> str:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -171,8 +193,10 @@ def main(argv=None) -> None:
         if sha:   # relance sur le nouveau code (pc.py compris)
             relaunch(argv, extra=["--no-update"])
             return
-    if already_running(args.port):   # déjà lancée : on montre juste la télécommande
+    if already_running(args.port):   # déjà lancée : on montre la télécommande…
         print(f"La simulation tourne déjà : {url}")
+        if not args.no_update and miseajour.can_update(ROOT):
+            update_running_instance(args.port)   # … et on la met à jour si besoin
         if not args.no_browser:
             webbrowser.open(url)
         return

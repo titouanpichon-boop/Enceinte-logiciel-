@@ -73,6 +73,8 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .offline-help .help { margin: 0; font-size: 15px; color: var(--text); line-height: 1.5; }
 @media (min-width: 900px) { .offline-help { grid-column: 1 / -1; } }
 
+.version { grid-column: 1 / -1; order: 4; margin: 0; text-align: center; font-size: 12px; color: var(--muted);
+           font-variant-numeric: tabular-nums; }
 .install { order: 3; }
 
 /* Ordinateur (Windows, Mac) et tablette en largeur : deux colonnes */
