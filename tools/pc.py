@@ -70,12 +70,38 @@ def relaunch(argv, extra) -> None:
     for a in (sys.argv[1:] if argv is None else argv):
         if skip:
             skip = False
-        elif a == "--apply":
+        elif a in ("--apply", "--wait-pid"):
             skip = True        # et sa valeur
-        elif a not in ("--wait", "--no-update") and not a.startswith("--apply="):
+        elif a not in ("--wait", "--no-update") and not a.startswith(("--apply=", "--wait-pid=")):
             args.append(a)
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args, *extra],
                      cwd=str(ROOT), creationflags=miseajour.NO_WINDOW)
+
+
+RESULT_FILE = "derniere-mise-a-jour.json"
+
+
+def write_result(data: Path, sha: str | None) -> None:
+    """Résultat de l'installation, pour que la télécommande l'affiche."""
+    import json
+    try:
+        (data / RESULT_FILE).write_text(json.dumps(
+            {"ok": bool(sha), "error": None if sha else miseajour.last_error,
+             "version": sha[:7] if sha else None, "time": time.time()}), "utf-8")
+    except OSError:
+        pass
+
+
+def read_result(data: Path) -> dict | None:
+    """Lit (et efface) le résultat de la dernière installation, s'il est récent."""
+    import json
+    p = data / RESULT_FILE
+    try:
+        res = json.loads(p.read_text("utf-8"))
+        p.unlink()
+    except (OSError, ValueError):
+        return None
+    return res if isinstance(res, dict) and time.time() - res.get("time", 0) < 600 else None
 
 
 def already_running(port: int) -> bool:
@@ -116,6 +142,7 @@ def main(argv=None) -> None:
     p.add_argument("--no-update", action="store_true", help="pas de mise à jour automatique")
     p.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)  # relance après mise à jour
     p.add_argument("--apply", default=None, help=argparse.SUPPRESS)       # archive à installer
+    p.add_argument("--wait-pid", type=int, default=None, help=argparse.SUPPRESS)
     args = p.parse_args(argv)
 
     data = data_dir()
@@ -128,7 +155,11 @@ def main(argv=None) -> None:
     if args.apply:   # mise à jour téléchargée par la télécommande : installée maintenant,
         zp = Path(args.apply)   # l'ancienne fenêtre étant fermée (fichiers libérés)
         splash = miseajour.Splash()
+        splash("Fermeture de l'ancienne version…", 0.95)
+        if args.wait_pid:
+            miseajour.wait_process_exit(args.wait_pid)
         sha = miseajour.install(zp, ROOT, splash, start=0.95)
+        write_result(data, sha)
         if not sha:
             splash(f"Échec : {miseajour.last_error}. Lancement de la version actuelle…", None)
             time.sleep(2.5)
@@ -172,7 +203,9 @@ def main(argv=None) -> None:
         disp_args += ["--speed", args.speed]
     display = DisplayApp(parse_args(disp_args))   # démarre aussi le canal de commande
     web = create_app()
-    web.config["version_info"] = {"current": miseajour.installed_version(ROOT),
+    last = read_result(data)   # résultat de la dernière mise à jour (télécommande)
+    web.config["version_info"] = {"current": miseajour.installed_version(ROOT), "last": last,
+                                  "started": round(time.time(), 3),
                                   "latest": None, "available": False,
                                   "supported": miseajour.can_update(ROOT)}
 
@@ -198,13 +231,14 @@ def main(argv=None) -> None:
             # se fait après la fermeture de l'écran : sous Windows, un fichier
             # ouvert (polices…) ne peut pas être remplacé
             zp = data / "mise-a-jour.zip"
-            if not miseajour.download(zp, ROOT, report):
+            if not miseajour.download(zp, ROOT, report, sha=info.get("latest")):
                 info["progress"] = {"text": f"Échec du téléchargement ({miseajour.last_error}).",
                                     "pct": 0, "error": True}
                 return
             info["progress"] = {"text": "Redémarrage…", "pct": 100, "error": None}
             time.sleep(0.6)   # le temps que la télécommande affiche 100 %
-            relaunch(argv, extra=["--wait", "--no-browser", "--no-update", "--apply", str(zp)])
+            relaunch(argv, extra=["--wait", "--no-browser", "--no-update", "--apply", str(zp),
+                                  "--wait-pid", str(os.getpid())])
             display.running = False
 
         threading.Thread(target=work, name="maj", daemon=True).start()

@@ -184,9 +184,12 @@ def _explain(e: BaseException) -> str:
     return str(e) or type(e).__name__
 
 
-def download(dest: Path, root: Path, progress=None, share: float = 0.95) -> bool:
-    """Télécharge la dernière version dans le fichier « dest » (progression
-    de 0 à share). False en cas d'échec (raison dans last_error)."""
+def download(dest: Path, root: Path, progress=None, share: float = 0.95,
+             sha: str | None = None) -> bool:
+    """Télécharge la dernière version (ou la version « sha », précisément :
+    juste après une publication, l'archive « HEAD » de GitHub peut être
+    encore l'ancienne) dans le fichier « dest » (progression de 0 à share).
+    False en cas d'échec (raison dans last_error)."""
     global last_error
     try:
         expected = int((Path(root) / SIZE_FILE).read_text().strip())
@@ -194,7 +197,8 @@ def download(dest: Path, root: Path, progress=None, share: float = 0.95) -> bool
         expected = DEFAULT_ZIP_SIZE
     _say(progress, "Téléchargement…", 0.0)
     try:
-        data = _get_zip(lambda f: _say(progress, "Téléchargement…", share * f), expected)
+        data = _get_zip(lambda f: _say(progress, "Téléchargement…", share * f), expected,
+                        sha if sha and SHA_RE.match(sha) else None)
         zipfile.ZipFile(io.BytesIO(data)).testzip()
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         Path(dest).write_bytes(data)
@@ -242,15 +246,41 @@ def update(root: Path, progress=None) -> str | None:
     d'échec (la version installée reste utilisable).
 
     progress(texte, fraction) : fraction de 0 à 1, pour une barre de progression."""
+    latest = latest_version()
     with tempfile.TemporaryDirectory(prefix="enceinte-zip-") as tmp:
         zp = Path(tmp) / "logiciel.zip"
-        if not download(zp, root, progress, share=0.80):
+        if not download(zp, root, progress, share=0.80, sha=latest):
             return None
         return install(zp, root, progress, start=0.82)
 
 
-def _get_zip(on_progress, expected: int) -> bytes:
-    return _download(ZIP_URL, on_progress, expected)
+def _get_zip(on_progress, expected: int, sha: str | None = None) -> bytes:
+    url = f"https://codeload.github.com/{REPO}/zip/{sha}" if sha else ZIP_URL
+    return _download(url, on_progress, expected)
+
+
+def wait_process_exit(pid: int, timeout: float = 20.0) -> None:
+    """Attend la fin d'un processus (l'ancienne fenêtre) : sous Windows, ses
+    fichiers ne sont libérés qu'à ce moment-là."""
+    end = time.monotonic() + timeout
+    if os.name == "nt":
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            h = k32.OpenProcess(0x00100000, False, int(pid))   # SYNCHRONIZE
+            if h:
+                k32.WaitForSingleObject(h, int(timeout * 1000))
+                k32.CloseHandle(h)
+            time.sleep(0.3)
+            return
+        except Exception:
+            pass
+    while time.monotonic() < end:
+        try:
+            os.kill(int(pid), 0)
+        except (OSError, ValueError):
+            return
+        time.sleep(0.2)
 
 
 class Splash:

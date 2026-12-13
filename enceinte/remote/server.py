@@ -277,7 +277,8 @@ def create_app(socket=None, config_path=None, videos_root=None) -> Flask:
         return jsonify(current=cur[:7] if cur else None, latest=latest[:7] if latest else None,
                        available=bool(info.get("available")),
                        supported=bool(info.get("supported") and app.config.get("restart")),
-                       progress=info.get("progress"))
+                       progress=info.get("progress"), last=info.get("last"),
+                       started=info.get("started"))
 
     @app.post("/api/update")
     def update_now():

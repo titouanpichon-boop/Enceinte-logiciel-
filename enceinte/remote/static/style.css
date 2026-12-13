@@ -11,6 +11,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* « hidden » doit toujours cacher, même un élément en display: flex ou grid */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   min-height: 100vh;

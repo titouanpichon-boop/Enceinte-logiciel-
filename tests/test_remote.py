@@ -126,3 +126,11 @@ def test_control_rejects_bad_requests(running):
         control.request({"cmd": "set", "changes": "x"}, sock)
     with pytest.raises(ValueError):
         control.request({"cmd": "set", "changes": {"timezone": "UTC"}}, sock)
+
+
+def test_hidden_attribute_always_hides():
+    """Un élément « hidden » en display: flex restait visible (carte de mise à jour)."""
+    from enceinte.remote.server import STATIC
+    import re
+    css = (STATIC / "style.css").read_text("utf-8")
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", css)

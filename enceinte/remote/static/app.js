@@ -187,29 +187,64 @@ function showUpdateProgress(pct, text, failed) {
   $("update-card").classList.toggle("failed", !!failed);
 }
 
+let startedAt = null;         // heure de lancement de la simulation (détecte un redémarrage)
+let restarting = false;       // la simulation a été vue arrêtée pendant la mise à jour
+let restartSince = 0;
+
+function updateFailed(text) {
+  updating = false;
+  restarting = false;
+  showUpdateProgress(0, text, true);
+  $("update-btn").hidden = false;
+  $("update-btn").disabled = false;
+  $("update-btn").textContent = "Réessayer";
+  $("update-card").hidden = false;
+}
+
 async function checkVersion() {
   versionAt = performance.now();
   try {
     const { status, data } = await api("GET", "/api/version");
     if (status !== 200 || !data) return;
     if (version === null) version = data.current;
+    if (startedAt === null) startedAt = data.started;
+    if (updating && data.started && data.started !== startedAt) restarting = true;   // relancée
     else if (data.current && data.current !== version) { location.reload(); return; }   // nouvelle version installée
     const p = data.progress;
     if (p) {
-      updating = !p.error;
-      showUpdateProgress(p.pct || 0, p.error ? p.text + " Réessayez plus tard." : p.text + (p.pct < 100 ? "" : " La page va se recharger."), p.error);
-      $("update-btn").hidden = !p.error;
-      $("update-btn").disabled = false;
-      $("update-btn").textContent = "Réessayer";
+      if (p.error) { updateFailed(p.text + " Réessayez plus tard."); return; }
+      updating = true;
+      showUpdateProgress(p.pct || 0, p.text, false);
+      $("update-btn").hidden = true;
+    } else if (updating && restarting) {
+      // revenue, mais toujours sur la même version : l'installation n'a pas abouti
+      const why = data.last && !data.last.ok && data.last.error ? " (" + data.last.error + ")" : "";
+      updateFailed("La nouvelle version n'a pas pu s'installer" + why + ". Réessayez.");
+      return;
     }
-    $("update-card").hidden = !((data.available && data.supported) || p || updating);
+    if (!updating && !$("update-card").classList.contains("failed")) {
+      $("update-progress").hidden = true;
+      $("update-btn").hidden = false;
+      $("update-btn").textContent = "Mettre à jour maintenant";
+      $("update-text").textContent = "L'écran se ferme et se rouvre tout seul, en une minute environ.";
+    }
+    $("update-card").hidden = !((data.available && data.supported) || updating
+                                 || $("update-card").classList.contains("failed"));
   } catch (e) {
-    if (updating) showUpdateProgress(100, "Redémarrage… la page se recharge toute seule.", false);
+    if (!updating) return;
+    if (!restarting) { restarting = true; restartSince = performance.now(); }
+    if (performance.now() - restartSince > 120000) {   // 2 min sans réponse : on arrête d'attendre
+      updateFailed("La simulation ne s'est pas rouverte. Relancez l'icône « Enceinte (simulation) ».");
+      return;
+    }
+    showUpdateProgress(100, "Redémarrage… la page se recharge toute seule.", false);
   }
 }
 
 async function updateNow() {
   updating = true;
+  restarting = false;
+  $("update-card").classList.remove("failed");
   $("update-btn").hidden = true;
   showUpdateProgress(0, "Préparation…", false);
   try { await api("POST", "/api/update"); } catch (e) { /* la simulation redémarre */ }

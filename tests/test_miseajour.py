@@ -57,7 +57,7 @@ def test_update_flow(tmp_path, monkeypatch):
                                          "requirements-pc.txt": "pygame\nrequests\n"}).read_bytes()
     monkeypatch.setattr(miseajour, "_get", lambda url, timeout, accept=None: SHA.encode())
 
-    def fake_zip(on_progress, expected):
+    def fake_zip(on_progress, expected, sha=None):
         for i in range(1, 5):
             on_progress(i / 4 * 0.97)
         return data
@@ -97,7 +97,7 @@ def test_remote_update_button(tmp_path):
                                   "supported": True}
     v = web.get("/api/version").get_json()
     assert v == {"current": "bbbbbbb", "latest": "aaaaaaa", "available": True, "supported": True,
-                 "progress": None}
+                 "progress": None, "last": None, "started": None}
     assert web.post("/api/update", base_url="http://enceinte.local").status_code == 403
     assert web.post("/api/update", base_url="http://localhost:8080").status_code == 202
     assert called == [1]
@@ -128,12 +128,12 @@ def test_download_then_install(tmp_path, monkeypatch):
     root = tmp_path / "logiciel"
     (root / "enceinte").mkdir(parents=True)
     data = make_zip(tmp_path / "z.zip", {"enceinte/app.py": "neuf"}).read_bytes()
-    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected: data)
+    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected, sha=None: data)
     zp = tmp_path / "donnees" / "mise-a-jour.zip"
     fr = []
     assert miseajour.download(zp, root, lambda t, f: fr.append(f))
     assert zp.read_bytes() == data and not (root / "enceinte" / "app.py").exists()   # pas encore installé
     assert miseajour.install(zp, root) == SHA
     assert (root / "enceinte" / "app.py").read_text() == "neuf"
-    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected: b"pas un zip")
+    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected, sha=None: b"pas un zip")
     assert not miseajour.download(zp, root)
