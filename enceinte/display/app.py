@@ -47,7 +47,7 @@ TOAST_S = 1.6
 TAP_DEBOUNCE_S = 0.5
 SAVE_DELAY_S = 1.5   # regroupe les écritures sur la carte SD (curseur de luminosité…)
 REMOTE_KEYS = {"mode", "lyrics", "brightness", "auto_delay_s", "tile_color", "bg_color",
-               "video", "video_pos", "auto_idle", "video_clock", "clock_style", "clock_24h"}
+               "video", "video_pos", "auto_idle", "video_clock", "clock_style", "clock_24h", "saved_colors"}
 
 
 def parse_args(argv=None):

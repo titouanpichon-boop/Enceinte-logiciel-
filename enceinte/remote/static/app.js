@@ -350,13 +350,67 @@ function render() {
   $("clock-hhmm").checked = s.clock_style !== "hour";
   $("clock-24h").checked = !!s.clock_24h;
   renderVideos();
-  for (const b of $("presets").children) {
-    const p = PRESETS[b.dataset.i];
-    const on = p.bg.toLowerCase() === s.bg_color.toLowerCase()
-      && p.tile.toLowerCase() === s.tile_color.toLowerCase();
-    b.setAttribute("aria-pressed", String(on));
-  }
+  renderPresets();
   renderNow();
+}
+
+// ---------------------------------------------------------------- couleurs gardées
+const same = (a, b) => a.tile.toUpperCase() === b.tile.toUpperCase() && a.bg.toUpperCase() === b.bg.toUpperCase();
+let presetsKey = "";
+
+function presetButton(p, label) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "preset";
+  b.title = label;
+  b.setAttribute("aria-label", "Couleurs " + label);
+  b.style.background = p.bg;
+  b.style.setProperty("--tile", p.tile);
+  b.dataset.tile = p.tile;
+  b.dataset.bg = p.bg;
+  b.addEventListener("click", () => send({ bg_color: p.bg, tile_color: p.tile }, true));
+  return b;
+}
+
+function renderPresets() {
+  const s = state;
+  const saved = Array.isArray(s.saved_colors) ? s.saved_colors : [];
+  const current = { tile: s.tile_color, bg: s.bg_color };
+  const known = PRESETS.some((p) => same(p, current)) || saved.some((p) => same(p, current));
+  const key = JSON.stringify([saved, known]);
+  const box = $("presets");
+  if (key !== presetsKey) {   // reconstruit seulement si la liste change
+    presetsKey = key;
+    box.textContent = "";
+    for (const p of PRESETS) box.appendChild(presetButton(p, p.name));
+    saved.forEach((p, i) => {
+      const wrap = document.createElement("div");
+      wrap.className = "preset-saved";
+      wrap.appendChild(presetButton(p, "gardées " + (i + 1)));
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "pdel";
+      del.title = "Oublier ces couleurs";
+      del.setAttribute("aria-label", "Oublier ces couleurs");
+      del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+      del.addEventListener("click", () => send({ saved_colors: saved.filter((_, j) => j !== i) }, true));
+      wrap.appendChild(del);
+      box.appendChild(wrap);
+    });
+    if (!known) {   // couleurs personnalisées : bouton pour les garder
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "preset-add";
+      add.title = "Garder ces couleurs pour la prochaine fois";
+      add.setAttribute("aria-label", "Garder ces couleurs pour la prochaine fois");
+      add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Garder</span>';
+      add.addEventListener("click", () => send({ saved_colors: [...saved, current] }, true));
+      box.appendChild(add);
+    }
+  }
+  for (const b of box.querySelectorAll(".preset")) {
+    b.setAttribute("aria-pressed", String(same({ tile: b.dataset.tile, bg: b.dataset.bg }, current)));
+  }
 }
 
 function renderNow() {
@@ -640,16 +694,6 @@ function bind() {
     el.addEventListener("change", () => { busy.delete(id); send({ [key]: el.value.toUpperCase() }, true); });
   }
 
-  PRESETS.forEach((p, i) => {
-    const b = document.createElement("button");
-    b.dataset.i = i;
-    b.title = p.name;
-    b.setAttribute("aria-label", "Couleurs " + p.name);
-    b.style.background = p.bg;
-    b.style.setProperty("--tile", p.tile);
-    b.addEventListener("click", () => send({ bg_color: p.bg, tile_color: p.tile }, true));
-    $("presets").appendChild(b);
-  });
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 }
@@ -675,7 +719,7 @@ function installHint() {
 
 // valeurs par défaut le temps de la première réponse
 state = { mode: "auto", lyrics: true, brightness: 100, auto_delay_s: 10,
-          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock", video_clock: true, clock_style: "hhmm", clock_24h: false,
+          tile_color: "#F3E7D3", bg_color: "#D8283A", video: null, video_pos: 50, auto_idle: "clock", video_clock: true, clock_style: "hhmm", clock_24h: false, saved_colors: [],
           scene: null, player: null, time: null };
 bind();
 render();

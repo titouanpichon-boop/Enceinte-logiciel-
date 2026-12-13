@@ -57,3 +57,15 @@ def test_bg_color_validation(tmp_path):
     assert cfg["bg_color"] == "#D8283A"
     assert cfg.update(bg_color="#14213d")["bg_color"] == "#14213D"
     assert cfg.update(bg_color=123)["bg_color"] == "#D8283A"
+
+
+def test_saved_colors(tmp_path):
+    cfg = Config(tmp_path / "c.json")
+    assert cfg["saved_colors"] == []
+    d = cfg.update(saved_colors=[{"tile": "e2b85a", "bg": "#14213d"}, {"tile": "#E2B85A", "bg": "#14213D"},
+                                 {"tile": "pas une couleur", "bg": "#000000"}, "n'importe quoi"])
+    assert d["saved_colors"] == [{"tile": "#E2B85A", "bg": "#14213D"}]   # normalisées, sans doublon
+    assert Config(tmp_path / "c.json")["saved_colors"] == d["saved_colors"]  # gardées pour la prochaine fois
+    d = cfg.update(saved_colors=[{"tile": f"#0000{i:02X}", "bg": "#FFFFFF"} for i in range(20)])
+    assert len(d["saved_colors"]) == 12                                     # 12 au plus
+    assert cfg.update(saved_colors="oups")["saved_colors"] == []

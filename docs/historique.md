@@ -207,6 +207,17 @@ Demande : rendre les mises à jour plus faciles.
   cadre de l'écran (600×1024) à faire glisser, sens selon la vidéo (haut/bas
   ou gauche/droite) ; vignettes au format portrait.
 
+## Couleurs gardées et correctifs de mise à jour (13 décembre 2026)
+
+- Bouton « ♥ Garder » à côté des couleurs prêtes : garde les couleurs
+  personnalisées (tuiles + fond) pour la prochaine fois, dans les réglages
+  (`saved_colors`, 12 au plus) ; croix pour les oublier.
+- Correctif : la carte « Nouvelle version disponible » ne se cachait jamais
+  (règle display: flex plus forte que l'attribut hidden) ; [hidden] cache
+  maintenant toujours. Page rechargée après une mise à jour réussie, message
+  clair et « Réessayer » sinon. Installation après la fermeture complète de
+  l'ancienne fenêtre, archive de la version exacte annoncée par GitHub.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

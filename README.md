@@ -282,6 +282,10 @@ titre défilant), un avec paroles en anglais.
   arrondis avec une ombre douce.
 - Couleurs réglables : `tile_color` pour les tuiles (ivoire `#F3E7D3` par
   défaut) et `bg_color` pour le fond (rouge `#D8283A` par défaut).
+- **Couleurs gardées** : après avoir choisi des couleurs personnalisées dans
+  la télécommande, le bouton **♥ Garder** les ajoute à la suite des six
+  couleurs prêtes, pour les retrouver la prochaine fois (12 au plus, réglage
+  `saved_colors`). La petite croix les oublie.
 - Calcul (numpy) une seule fois par jeu de couleurs : une image « tuiles
   éteintes » et un petit morceau d'image par tuile allumée. Ensuite chaque
   image ne fait que coller les tuiles (1 à 3 ms sur PC).

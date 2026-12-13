@@ -33,11 +33,20 @@ DEFAULTS: dict = {
     "video_clock": True,      # heure en petit en bas de la vidéo
     "clock_style": "hhmm",    # écran de l'heure : hhmm (« 03:42 » animé) ou hour (« 3 » seul)
     "clock_24h": False,       # format 24 h (« 15:42 ») au lieu de 12 h (« 03:42 p.m. »)
+    "saved_colors": [],       # couleurs de l'heure gardées : [{"tile": "#…", "bg": "#…"}]
     # orientation : « auto » = écran en hauteur (600 × 1024) ; sinon angle
     # dont l'écran est tourné dans le sens horaire (0, 90, 180, 270)
     "rotation": "auto",
 }
 ROTATIONS = (0, 90, 180, 270)
+MAX_SAVED_COLORS = 12
+
+
+def _color(value) -> str | None:
+    """« #rrggbb » ou « rrggbb » → « #RRGGBB », sinon None."""
+    if isinstance(value, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", value.strip()):
+        return "#" + value.strip().lstrip("#").upper()
+    return None
 CLOCK_STYLES = ("hhmm", "hour")
 SCREEN_W, SCREEN_H = 600, 1024   # image affichée : écran 7" posé en hauteur
 
@@ -103,6 +112,15 @@ def validate(cfg: dict) -> dict:
         cfg["video_pos"] = DEFAULTS["video_pos"]
     cfg["video_clock"] = bool(cfg["video_clock"])
     cfg["clock_24h"] = bool(cfg["clock_24h"])
+    saved, seen = [], set()
+    for item in cfg["saved_colors"] if isinstance(cfg["saved_colors"], list) else []:
+        if not isinstance(item, dict):
+            continue
+        tile, bg = _color(item.get("tile")), _color(item.get("bg"))
+        if tile and bg and (tile, bg) not in seen:
+            seen.add((tile, bg))
+            saved.append({"tile": tile, "bg": bg})
+    cfg["saved_colors"] = saved[-MAX_SAVED_COLORS:]
     if cfg["clock_style"] not in CLOCK_STYLES:
         cfg["clock_style"] = DEFAULTS["clock_style"]
     if cfg["auto_idle"] not in AUTO_IDLE:
