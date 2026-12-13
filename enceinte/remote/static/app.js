@@ -208,8 +208,8 @@ async function checkVersion() {
     if (status !== 200 || !data) return;
     if (version === null) version = data.current;
     if (startedAt === null) startedAt = data.started;
+    if (data.current && data.current !== version) { location.reload(); return; }   // nouvelle version installée
     if (updating && data.started && data.started !== startedAt) restarting = true;   // relancée
-    else if (data.current && data.current !== version) { location.reload(); return; }   // nouvelle version installée
     const p = data.progress;
     if (p) {
       if (p.error) { updateFailed(p.text + " Réessayez plus tard."); return; }
