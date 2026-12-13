@@ -50,6 +50,14 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .sp-msg.ok { background: rgba(30,215,96,.14); color: #8ff0b0; }
 .sp-msg.err { background: rgba(229,163,58,.14); color: #f3c47c; }
 
+/* Nouvelle version */
+.update-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+               border-color: var(--accent); background: var(--accent-soft); }
+.update-card .title { white-space: normal; }
+.update-card .help { margin: 4px 0 0; color: var(--text); }
+.btn.primary-red { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (min-width: 900px) { .update-card { grid-column: 1 / -1; } }
+
 /* Enceinte injoignable : que faire */
 .offline-help { border-color: #e5a33a; background: rgba(229,163,58,.10); }
 .offline-help .title { white-space: normal; margin-bottom: 6px; }

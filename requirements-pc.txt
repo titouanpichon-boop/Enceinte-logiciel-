@@ -1,0 +1,6 @@
+# Modules Python de la simulation sur PC (installés par simulateur.ps1 et,
+# à chaque mise à jour automatique, réinstallés si cette liste change).
+pygame>=2.1.2
+numpy>=1.24
+flask>=2.2
+waitress>=2.1

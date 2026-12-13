@@ -12,6 +12,9 @@
 #   4. cree l'icone "Enceinte (simulation)" sur le Bureau et dans le menu Demarrer ;
 #   5. lance la simulation (fenetre de l'ecran + telecommande dans le navigateur).
 #
+# Ensuite, la simulation se met a jour toute seule a chaque lancement
+# (tools/miseajour.py) : plus besoin de relancer ce script.
+#
 # Fichier en ASCII volontairement : "irm | iex" lit mal les accents et les BOM.
 # Tout est dans un bloc { } : les reglages ne restent pas dans le Terminal.
 
@@ -103,16 +106,31 @@ function Stop-Simulation {
     Start-Sleep -Milliseconds 500
 }
 
+function Get-LatestVersion {
+    # numero de la derniere version (commit) : note dans VERSION pour la mise a jour automatique
+    try {
+        $r = Invoke-WebRequest -UseBasicParsing -Headers @{ Accept = 'application/vnd.github.sha'; 'User-Agent' = 'enceinte' } "https://api.github.com/repos/$Repo/commits/HEAD"
+        $c = $r.Content
+        if ($c -is [byte[]]) { $c = [Text.Encoding]::ASCII.GetString($c) }
+        $c = "$c".Trim()
+        if ($c -match '^[0-9a-f]{40}$') { return $c }
+    } catch { }
+    return $null
+}
+
 function Get-Software {
     $zip = Join-Path $env:TEMP 'enceinte-logiciel.zip'
     $tmp = Join-Path $env:TEMP 'enceinte-logiciel'
-    Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$Repo/zip/refs/heads/$Branch" -OutFile $zip
+    $sha = Get-LatestVersion
+    $ref = if ($sha) { $sha } else { "refs/heads/$Branch" }
+    Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$Repo/zip/$ref" -OutFile $zip
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     Expand-Archive $zip -DestinationPath $tmp -Force
     $inner = Get-ChildItem $tmp -Directory | Select-Object -First 1
     if (Test-Path $App) { Remove-Item $App -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Base | Out-Null
     Move-Item $inner.FullName $App
+    if ($sha) { Set-Content -Path (Join-Path $App 'VERSION') -Value $sha -Encoding Ascii }
     Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -170,7 +188,12 @@ try {
         & $py.Exe @($py.Pre) -m venv $Venv
         if ($LASTEXITCODE -ne 0) { throw 'Creation du Python dedie impossible.' }
     }
-    & $vpy -m pip install --disable-pip-version-check --quiet --upgrade pygame numpy flask waitress
+    $req = Join-Path $App 'requirements-pc.txt'
+    if (Test-Path $req) {
+        & $vpy -m pip install --disable-pip-version-check --quiet --upgrade -r $req
+    } else {
+        & $vpy -m pip install --disable-pip-version-check --quiet --upgrade pygame numpy flask waitress
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Installation des modules Python impossible (connexion Internet ?).' }
     Info 'Modules installes.'
 
@@ -190,7 +213,7 @@ try {
     Write-Host ''
     Write-Host 'Pret ! La fenetre de l ecran s ouvre, puis la telecommande dans le navigateur' -ForegroundColor Green
     Write-Host '(http://localhost:8080). La prochaine fois : icone "Enceinte (simulation)" du Bureau.' -ForegroundColor Green
-    Write-Host 'Mise a jour : menu Demarrer > "Enceinte - mettre a jour", ou relancer la meme commande.'
+    Write-Host 'Mises a jour : automatiques a chaque lancement de l icone (Internet necessaire).'
     Write-Host ''
 } catch {
     Write-Host ''

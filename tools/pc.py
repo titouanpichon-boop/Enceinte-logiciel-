@@ -11,6 +11,11 @@ télécommande sur http://localhost:8080 et l'ouvre dans le navigateur. Les
 vidéos envoyées sont converties par ffmpeg s'il est installé. Fermer la
 fenêtre de l'écran arrête tout.
 
+Mise à jour automatique : à chaque lancement, la dernière version est
+téléchargée si besoin (voir tools/miseajour.py). La télécommande propose
+aussi « Mettre à jour maintenant » quand une version sort pendant que la
+simulation tourne.
+
 Options : --port 8080 · --lan (télécommande joignable depuis le téléphone,
 même Wi-Fi) · --no-browser · --online (vraies pochettes et paroles) ·
 --time 9:58 --speed 120 (heure simulée).
@@ -20,11 +25,15 @@ from __future__ import annotations
 import argparse
 import os
 import socket
+import subprocess
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from pathlib import Path
+
+import miseajour  # noqa: E402  (même dossier ; bibliothèque standard seulement)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -53,6 +62,14 @@ def setup_environment(data: Path) -> None:
         log = open(data / "journal.txt", "w", encoding="utf-8", buffering=1)
         sys.stdout = sys.stdout or log
         sys.stderr = sys.stderr or log
+
+
+def relaunch(argv, extra) -> None:
+    """Relance ce programme (nouveau code) dans un autre processus."""
+    args = [a for a in (sys.argv[1:] if argv is None else argv)
+            if a not in ("--wait", "--no-update", "--no-browser")]
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args, *extra],
+                     cwd=str(ROOT), creationflags=miseajour.NO_WINDOW)
 
 
 def already_running(port: int) -> bool:
@@ -90,16 +107,35 @@ def main(argv=None) -> None:
     p.add_argument("--online", action="store_true")
     p.add_argument("--time", default=None)
     p.add_argument("--speed", default=None)
+    p.add_argument("--no-update", action="store_true", help="pas de mise à jour automatique")
+    p.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)  # relance après mise à jour
     args = p.parse_args(argv)
 
     data = data_dir()
     setup_environment(data)
     url = f"http://localhost:{args.port}"
+    if args.wait:   # relance demandée par la télécommande : l'ancienne fenêtre se ferme
+        end = time.monotonic() + 20
+        while already_running(args.port) and time.monotonic() < end:
+            time.sleep(0.3)
     if already_running(args.port):   # déjà lancée : on montre juste la télécommande
         print(f"La simulation tourne déjà : {url}")
         if not args.no_browser:
             webbrowser.open(url)
         return
+
+    if not args.no_update and miseajour.can_update(ROOT):
+        available, _ = miseajour.update_available(ROOT)
+        if available:
+            splash = miseajour.Splash()
+            sha = miseajour.update(ROOT, splash)
+            splash(("Version " + sha[:7] + " installée, lancement…") if sha
+                   else "Échec (pas d'Internet ?), lancement de la version actuelle…")
+            time.sleep(0.8)
+            splash.close()
+            if sha:   # relance avec le nouveau code
+                relaunch(argv, extra=["--no-update"])
+                return
 
     from enceinte import videos
     from enceinte.display.app import DisplayApp, parse_args
@@ -114,6 +150,23 @@ def main(argv=None) -> None:
         disp_args += ["--speed", args.speed]
     display = DisplayApp(parse_args(disp_args))   # démarre aussi le canal de commande
     web = create_app()
+    web.config["version_info"] = {"current": miseajour.installed_version(ROOT),
+                                  "latest": None, "available": False,
+                                  "supported": miseajour.can_update(ROOT)}
+
+    def check_updates():   # nouvelle version pendant que la simulation tourne ?
+        while True:
+            if miseajour.can_update(ROOT):
+                available, latest = miseajour.update_available(ROOT)
+                web.config["version_info"].update(latest=latest, available=available)
+            time.sleep(30 * 60)
+
+    def restart():   # « Mettre à jour maintenant » : relance (qui met à jour) puis ferme
+        relaunch(argv, extra=["--wait", "--no-browser"])
+        display.running = False
+
+    web.config["restart"] = restart
+    threading.Thread(target=check_updates, name="maj", daemon=True).start()
 
     host = "0.0.0.0" if args.lan else "127.0.0.1"
 

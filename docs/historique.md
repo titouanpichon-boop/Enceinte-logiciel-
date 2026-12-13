@@ -181,6 +181,21 @@ avec les animations de la montre.
 - Calcul une fois par jeu de couleurs (~0,8 s sur PC), puis 1 à 3 ms par
   image : à mesurer sur le Pi avec `tools/bench.py`.
 
+## Mises à jour automatiques (13 décembre 2026)
+
+Demande : rendre les mises à jour plus faciles.
+
+- `tools/miseajour.py` : à chaque lancement de l'icône, compare la version
+  installée (fichier `VERSION`, numéro de commit) à la dernière sur GitHub ;
+  si besoin télécharge l'archive, remplace les fichiers sur place (Windows
+  interdit de renommer le dossier ouvert), réinstalle les modules si
+  `requirements-pc.txt` a changé, puis relance. Petite fenêtre « Mise à jour
+  de l'enceinte » pendant ce temps. Hors ligne : lancement normal.
+- Télécommande : « Nouvelle version disponible » + bouton « Mettre à jour
+  maintenant » (vérification toutes les 30 min, seulement depuis le PC) ;
+  la page se recharge toute seule avec la nouvelle version.
+- Pas de mise à jour automatique dans un dépôt git (développement).
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

@@ -51,7 +51,7 @@ function setLink(kind, text) {
   el.querySelector("span").textContent = text;
   document.body.classList.toggle("offline", kind !== "ok");
   // que faire ? (la page s'ouvre depuis le cache du navigateur même enceinte arrêtée)
-  const unreachable = text === "Enceinte injoignable";
+  const unreachable = text === "Enceinte injoignable" && !updating;
   $("offline-help").hidden = !unreachable;
   if (unreachable) {
     $("offline-title").textContent = LOCAL ? "La simulation n'est pas lancée" : "L'enceinte ne répond pas";
@@ -73,6 +73,7 @@ async function poll() {
     // liste des vidéos : souvent pendant une conversion, sinon de temps en temps
     const converting = videos.some((v) => v.status === "queued" || v.status === "converting");
     if (converting || performance.now() - videosAt > 15000) await loadVideos();
+    if (updating || performance.now() - versionAt > 60000) await checkVersion();
   } catch (e) {
     setLink("ko", "Enceinte injoignable");
   }
@@ -169,6 +170,28 @@ async function removeVideo(v) {
   await api("DELETE", "/api/videos/" + v.id).catch(() => null);
   await loadVideos();
   poll();
+}
+
+// ---------------------------------------------------------------- mise à jour
+let version = null;          // version de la page affichée
+let versionAt = 0;
+let updating = false;
+async function checkVersion() {
+  versionAt = performance.now();
+  try {
+    const { status, data } = await api("GET", "/api/version");
+    if (status !== 200 || !data) return;
+    if (version === null) version = data.current;
+    else if (data.current && data.current !== version) { location.reload(); return; }   // nouvelle version installée
+    $("update-card").hidden = !(data.available && data.supported) || updating;
+  } catch (e) { /* plus tard */ }
+}
+
+async function updateNow() {
+  updating = true;
+  $("update-btn").disabled = true;
+  $("update-text").textContent = "Mise à jour en cours… cette page se recharge toute seule.";
+  try { await api("POST", "/api/update"); } catch (e) { /* la simulation se ferme */ }
 }
 
 // ---------------------------------------------------------------- Spotify
@@ -406,6 +429,7 @@ function bind() {
   $("video-file").addEventListener("change", (e) => {
     enqueueUploads([...(e.target.files || [])]);
   });
+  $("update-btn").addEventListener("click", updateNow);
   $("sp-link").addEventListener("click", linkSpotify);
   $("sp-client").addEventListener("keydown", (e) => { if (e.key === "Enter") linkSpotify(); });
   $("sp-client").addEventListener("focus", () => busy.add("sp-client"));
@@ -519,6 +543,7 @@ installHint();
 loadVideos();
 loadSpotify();
 spotifyReturn();
+checkVersion();
 poll();
 requestAnimationFrame(tick);
 if ("serviceWorker" in navigator && window.isSecureContext) {

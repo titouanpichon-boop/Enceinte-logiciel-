@@ -183,8 +183,15 @@ droits administrateur), télécharge le logiciel, crée l'icône **Enceinte
 simulation. Compter 3 à 5 minutes la première fois.
 
 **Ensuite** : double-clic sur l'icône **Enceinte (simulation)** du Bureau.
-Pour récupérer une nouvelle version : menu Démarrer → **Enceinte - mettre à
-jour** (ou relancer la même commande). Les réglages et les vidéos du PC sont
+
+**Mises à jour : automatiques.** À chaque ouverture de l'icône, la
+simulation regarde sur GitHub s'il existe une nouvelle version ; si oui, une
+petite fenêtre « Mise à jour de l'enceinte » s'affiche quelques secondes,
+puis la nouvelle version se lance. Si une version sort pendant que la
+simulation tourne, la télécommande affiche **Nouvelle version disponible** :
+le bouton **Mettre à jour maintenant** ferme et rouvre l'écran tout seul.
+Sans Internet, la version installée se lance normalement. En secours : menu
+Démarrer → **Enceinte - mettre à jour** (ou relancer la même commande). Les réglages et les vidéos du PC sont
 gardés à part (`%LOCALAPPDATA%\Enceinte\donnees`) : une mise à jour ne les
 efface pas.
 
