@@ -68,9 +68,20 @@ public sealed class TrayApp : ApplicationContext
 
         if (firstRun)
         {
-            Notify("AudioSwitch est prêt",
-                "Vérifiez les périphériques choisis, puis cliquez sur l'icône pour basculer.", ToolTipIcon.Info, force: true);
-            OpenSettings();
+            // Premier lancement : rien à configurer si le casque et les enceintes sont trouvés.
+            TryRun(() => Startup.Set(true));
+            if (_settings.HeadsetOutput != null && _settings.Speakers != null)
+            {
+                Notify("AudioSwitch est prêt ✔",
+                    $"Casque : {_settings.HeadsetOutput.Name}\nEnceintes : {_settings.Speakers.Name}\n"
+                    + "Cliquez sur l'icône (ou Ctrl+Alt+H) pour basculer.", ToolTipIcon.Info, force: true);
+            }
+            else
+            {
+                Notify("AudioSwitch : une dernière étape",
+                    "Casque ou enceintes non trouvés. Choisissez-les dans la fenêtre Réglages.", ToolTipIcon.Info, force: true);
+                OpenSettings();
+            }
         }
     }
 

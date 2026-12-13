@@ -15,64 +15,28 @@ administrateur, .NET déjà inclus dedans.
 
 ---
 
-## Mode d'emploi
+## Installation (2 minutes, rien à compiler)
 
-### 1. Récupérer AudioSwitch.exe
+1. **Téléchargez `AudioSwitch.exe`** et mettez-le dans un dossier qui ne
+   bouge pas, par exemple `Documents\AudioSwitch`.
+2. **Branchez le casque**, puis **double-cliquez** sur `AudioSwitch.exe`.
+   > Si Windows affiche « Windows a protégé votre ordinateur » : cliquez sur
+   > **Informations complémentaires** puis **Exécuter quand même** (normal pour
+   > un programme non signé, une seule fois).
+3. C'est tout. Une notification « AudioSwitch est prêt ✔ » indique le casque
+   et les enceintes trouvés. AudioSwitch se relancera tout seul à chaque
+   démarrage de Windows.
 
-Deux façons, au choix :
+L'icône est en bas à droite, près de l'horloge (sous la petite flèche **^**
+si vous ne la voyez pas ; glissez-la à côté de l'horloge pour l'avoir sous la
+main).
 
-**A. Sans rien installer (le plus simple)** — GitHub compile l'exe à chaque
-modification :
+Si le casque ou les enceintes n'ont pas été trouvés, la fenêtre **Réglages**
+s'ouvre : choisissez-les dans les listes puis **Enregistrer**. Vous pouvez la
+rouvrir à tout moment par clic droit → **Réglages…** (pour choisir un micro en
+mode Enceintes ou changer le raccourci).
 
-1. Sur la page GitHub du projet, onglet **Actions**.
-2. Cliquez sur la dernière ligne **« AudioSwitch (exe Windows) »** avec une
-   coche verte ✅.
-3. En bas, rubrique **Artifacts**, cliquez sur **AudioSwitch** : un fichier
-   `AudioSwitch.zip` se télécharge. Ouvrez-le et copiez `AudioSwitch.exe`
-   ailleurs.
-
-**B. Le compiler soi-même** — voir [Compiler](#compiler) plus bas.
-
-### 2. Le ranger
-
-Créez un dossier, par exemple `Documents\AudioSwitch`, et mettez-y
-`AudioSwitch.exe`. Évitez « Téléchargements » (on le vide parfois) : les
-réglages sont enregistrés **à côté de l'exe**, dans `AudioSwitch.json`.
-
-### 3. Le lancer
-
-Double-cliquez sur `AudioSwitch.exe`.
-
-> Si Windows affiche **« Windows a protégé votre ordinateur »** (normal pour un
-> programme non signé) : cliquez sur **Informations complémentaires**, puis
-> **Exécuter quand même**.
-
-Rien ne s'ouvre en grand : AudioSwitch vit dans la **zone de notification**,
-en bas à droite près de l'horloge. Si vous ne voyez pas l'icône, cliquez sur
-la petite flèche **^** ; vous pouvez la glisser à côté de l'horloge pour
-l'avoir toujours sous la main.
-
-### 4. Premier lancement : vérifier les réglages
-
-La fenêtre **Réglages** s'ouvre toute seule. AudioSwitch a déjà présélectionné
-les périphériques dont le nom contient « BlackShark » ou « Razer » pour le
-casque, et votre sortie actuelle pour les enceintes. Vérifiez :
-
-- **Sortie (enceintes)** : vos enceintes (souvent « Haut-parleurs (Realtek…) »).
-- **Micro** (mode Enceintes) : laissez **(ne pas changer le micro)**, ou
-  choisissez par exemple une webcam.
-- **Casque (sortie)** : « Haut-parleurs (Razer BlackShark V2…) ».
-- **Casque (micro)** : « Microphone (Razer BlackShark V2…) ».
-- **Raccourci clavier** : `Ctrl+Alt+H` par défaut. Pour le changer, cliquez
-  dans la case et appuyez sur la nouvelle combinaison.
-
-Cliquez sur **Enregistrer**.
-
-> Le casque doit être **branché** pour apparaître dans les listes. Si vous
-> l'avez branché après avoir ouvert la fenêtre, cliquez sur
-> **Actualiser la liste**.
-
-### 5. Utilisation au quotidien
+## Utilisation au quotidien
 
 - **Clic gauche** sur l'icône : bascule Enceintes ⇄ Casque.
 - **Ctrl+Alt+H** (n'importe où, même en jeu) : pareil.
@@ -86,10 +50,10 @@ L'icône indique le mode actif : **bleue avec une enceinte** ou **verte avec un
 casque**. Une petite notification confirme chaque bascule (désactivable dans
 Réglages).
 
-### 6. Lancer AudioSwitch automatiquement
+## Démarrage automatique
 
-Clic droit sur l'icône → **Lancer au démarrage de Windows**. C'est tout (pas
-besoin d'être administrateur). Si vous déplacez l'exe plus tard, relancez-le
+Activé tout seul au premier lancement. Pour l'arrêter : clic droit sur l'icône
+→ décocher **Lancer au démarrage de Windows** (pas besoin d'être administrateur). Si vous déplacez l'exe plus tard, relancez-le
 une fois depuis son nouvel emplacement : le chemin est mis à jour tout seul.
 
 ---
@@ -117,7 +81,10 @@ une fois depuis son nouvel emplacement : le chemin est mis à jour tout seul.
 
 ---
 
-## Compiler
+## Compiler (facultatif, pour les développeurs)
+
+L'exe est aussi compilé automatiquement par GitHub (onglet **Actions**,
+dernière exécution « AudioSwitch (exe Windows) », rubrique **Artifacts**).
 
 ### Une seule fois : installer le SDK .NET 8
 
