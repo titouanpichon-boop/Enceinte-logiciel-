@@ -176,6 +176,17 @@ async function removeVideo(v) {
 let version = null;          // version de la page affichée
 let versionAt = 0;
 let updating = false;
+let updTimer = null;
+
+function showUpdateProgress(pct, text, failed) {
+  $("update-progress").hidden = false;
+  $("update-progress").querySelector(".progress span").style.width = pct + "%";
+  $("update-progress").querySelector(".progress").setAttribute("aria-valuenow", String(pct));
+  $("update-pct").textContent = pct + " %";
+  $("update-text").textContent = text;
+  $("update-card").classList.toggle("failed", !!failed);
+}
+
 async function checkVersion() {
   versionAt = performance.now();
   try {
@@ -183,15 +194,27 @@ async function checkVersion() {
     if (status !== 200 || !data) return;
     if (version === null) version = data.current;
     else if (data.current && data.current !== version) { location.reload(); return; }   // nouvelle version installée
-    $("update-card").hidden = !(data.available && data.supported) || updating;
-  } catch (e) { /* plus tard */ }
+    const p = data.progress;
+    if (p) {
+      updating = !p.error;
+      showUpdateProgress(p.pct || 0, p.error ? p.text + " Réessayez plus tard." : p.text + (p.pct < 100 ? "" : " La page va se recharger."), p.error);
+      $("update-btn").hidden = !p.error;
+      $("update-btn").disabled = false;
+      $("update-btn").textContent = "Réessayer";
+    }
+    $("update-card").hidden = !((data.available && data.supported) || p || updating);
+  } catch (e) {
+    if (updating) showUpdateProgress(100, "Redémarrage… la page se recharge toute seule.", false);
+  }
 }
 
 async function updateNow() {
   updating = true;
-  $("update-btn").disabled = true;
-  $("update-text").textContent = "Mise à jour en cours… cette page se recharge toute seule.";
-  try { await api("POST", "/api/update"); } catch (e) { /* la simulation se ferme */ }
+  $("update-btn").hidden = true;
+  showUpdateProgress(0, "Préparation…", false);
+  try { await api("POST", "/api/update"); } catch (e) { /* la simulation redémarre */ }
+  clearInterval(updTimer);   // suivi rapproché tant que dure la mise à jour
+  updTimer = setInterval(() => { if (updating) checkVersion(); else clearInterval(updTimer); }, 500);
 }
 
 // ---------------------------------------------------------------- Spotify
@@ -286,7 +309,7 @@ function render() {
   if (!busy.has("tile")) $("tile").value = s.tile_color.toLowerCase();
   if (!busy.has("bg")) $("bg").value = s.bg_color.toLowerCase();
   setRange($("video-pos"), $("pos-val"), s.video_pos, "");
-  $("pos-val").textContent = posLabel(Number($("video-pos").value));
+  renderCrop();
   if (!busy.has("auto-idle")) $("auto-idle").checked = s.auto_idle === "video";
   $("video-clock").checked = s.video_clock !== false;
   $("clock-hhmm").checked = s.clock_style !== "hour";
@@ -317,7 +340,7 @@ function renderNow() {
     $("now-sub").textContent = p ? `${p.status === "playing" ? "En lecture" : "En pause"} : ${p.title}` : "En boucle";
     if (v && v.thumb) {
       if (img.getAttribute("src") !== v.thumb) img.src = v.thumb;
-      img.style.objectPosition = `50% ${s.video_pos}%`;
+      img.style.objectPosition = `${s.video_pos}% ${s.video_pos}%`;
       art.classList.add("has-img");
     } else {
       art.classList.remove("has-img");
@@ -349,11 +372,91 @@ function readyVideo(id) {
   return videos.find((v) => v.id === id && v.status === "ready") || null;
 }
 
-function posLabel(v) {
-  if (v <= 5) return "haut";
-  if (v >= 95) return "bas";
+// ---------------------------------------------------------------- cadrage
+const SCREEN_ASPECT = 600 / 1024;   // écran en hauteur
+let cropAxis = null;                // "x" (vidéo plus large que l'écran), "y" (plus haute) ou null
+
+function posLabel(v, axis) {
+  const [a, b] = axis === "x" ? ["gauche", "droite"] : ["haut", "bas"];
+  if (!axis) return "plein écran";
+  if (v <= 5) return a;
+  if (v >= 95) return b;
   if (v >= 45 && v <= 55) return "centre";
   return v + " %";
+}
+
+function renderCrop() {
+  const v = readyVideo(state.video);
+  const img = $("crop-img");
+  const box = $("crop");
+  if (!v || !v.thumb) { box.hidden = true; cropAxis = null; }
+  else {
+    box.hidden = false;
+    if (img.getAttribute("src") !== v.thumb) {
+      img.onload = renderCrop;
+      img.src = v.thumb;
+    }
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (iw && ih) {
+      const a = iw / ih;
+      const pos = Number($("video-pos").value);
+      const win = $("crop-win").style;
+      if (a > SCREEN_ASPECT * 1.01) {          // trop large : le cadre glisse de gauche à droite
+        cropAxis = "x";
+        const w = SCREEN_ASPECT / a * 100;
+        Object.assign(win, { width: w + "%", height: "100%", top: "0", left: (100 - w) * pos / 100 + "%" });
+      } else if (a < SCREEN_ASPECT / 1.01) {   // trop haute : de haut en bas
+        cropAxis = "y";
+        const h = a / SCREEN_ASPECT * 100;
+        Object.assign(win, { width: "100%", height: h + "%", left: "0", top: (100 - h) * pos / 100 + "%" });
+      } else {                                 // déjà au format de l'écran
+        cropAxis = null;
+        Object.assign(win, { width: "100%", height: "100%", left: "0", top: "0" });
+      }
+    }
+  }
+  box.classList.toggle("fixed", !cropAxis);
+  $("video-pos").disabled = !cropAxis;
+  $("pos-val").textContent = posLabel(Number($("video-pos").value), cropAxis);
+  $("crop-help").textContent = !v ? "" : cropAxis
+    ? "Faites glisser le cadre clair (ou le curseur) : c'est la partie affichée par l'écran."
+    : "Cette vidéo a déjà le format de l'écran : elle est affichée en entier.";
+}
+
+function bindCrop() {
+  const frame = $("crop-frame");
+  let dragging = false;
+  const posFromPointer = (e) => {
+    const r = frame.getBoundingClientRect();
+    const win = $("crop-win").getBoundingClientRect();
+    let f;
+    if (cropAxis === "x") f = (e.clientX - r.left - win.width / 2) / Math.max(1, r.width - win.width);
+    else f = (e.clientY - r.top - win.height / 2) / Math.max(1, r.height - win.height);
+    return Math.round(Math.max(0, Math.min(1, f)) * 100);
+  };
+  const move = (e) => {
+    const p = posFromPointer(e);
+    $("video-pos").value = p;
+    receive({ ...state, video_pos: p }, true);   // aperçu immédiat
+  };
+  frame.addEventListener("pointerdown", (e) => {
+    if (!cropAxis) return;
+    dragging = true;
+    busy.add("video-pos");
+    frame.classList.add("dragging");
+    frame.setPointerCapture(e.pointerId);
+    move(e);
+  });
+  frame.addEventListener("pointermove", (e) => { if (dragging) move(e); });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    frame.classList.remove("dragging");
+    busy.delete("video-pos");
+    send({ video_pos: Number($("video-pos").value) }, true);   // l'écran change au lâcher
+  };
+  frame.addEventListener("pointerup", end);
+  frame.addEventListener("pointercancel", end);
 }
 
 function renderVideos() {
@@ -392,7 +495,8 @@ function renderVideos() {
     if (v.thumb) {
       if (img.getAttribute("src") !== v.thumb) img.src = v.thumb;
       img.hidden = false;
-      img.style.objectPosition = `50% ${v.id === s.video ? s.video_pos : 50}%`;
+      const vp = v.id === s.video ? s.video_pos : 50;   // même cadrage que l'écran
+      img.style.objectPosition = `${vp}% ${vp}%`;
     } else {
       img.hidden = true;
     }
@@ -430,6 +534,7 @@ function bind() {
     enqueueUploads([...(e.target.files || [])]);
   });
   $("update-btn").addEventListener("click", updateNow);
+  bindCrop();
   $("sp-link").addEventListener("click", linkSpotify);
   $("sp-client").addEventListener("keydown", (e) => { if (e.key === "Enter") linkSpotify(); });
   $("sp-client").addEventListener("focus", () => busy.add("sp-client"));

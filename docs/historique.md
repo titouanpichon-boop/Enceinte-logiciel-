@@ -196,6 +196,17 @@ Demande : rendre les mises à jour plus faciles.
   la page se recharge toute seule avec la nouvelle version.
 - Pas de mise à jour automatique dans un dépôt git (développement).
 
+## Barre de progression et cadrage portrait (13 décembre 2026)
+
+- « Mettre à jour maintenant » : téléchargement et installation dans la
+  simulation en cours, barre de progression à droite de « Nouvelle version
+  disponible » (taille estimée d'après le téléchargement précédent : GitHub
+  ne l'annonce pas), puis redémarrage. Barre aussi dans la petite fenêtre de
+  mise à jour au lancement.
+- Cadrage des vidéos revu pour l'écran en hauteur : image entière avec le
+  cadre de l'écran (600×1024) à faire glisser, sens selon la vidéo (haut/bas
+  ou gauche/droite) ; vignettes au format portrait.
+
 ## Reste à faire
 
 - Connaître le **modèle du DAC** (puce PCM5102, PCM5122, MAX98357…) pour

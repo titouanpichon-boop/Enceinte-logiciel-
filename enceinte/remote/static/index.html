@@ -25,8 +25,14 @@
 
     <!-- Nouvelle version disponible (simulation sur PC) -->
     <section id="update-card" class="card update-card" hidden>
-      <div>
-        <p class="title">Nouvelle version disponible</p>
+      <div class="upd-main">
+        <div class="upd-head">
+          <p class="title">Nouvelle version disponible</p>
+          <div id="update-progress" class="upd-progress" hidden>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+            <output id="update-pct">0 %</output>
+          </div>
+        </div>
         <p id="update-text" class="help">L'écran se ferme et se rouvre tout seul, en une minute environ.</p>
       </div>
       <button id="update-btn" class="btn primary-red" type="button">Mettre à jour maintenant</button>
@@ -133,7 +139,15 @@
         <div id="video-settings" hidden>
           <div class="row col">
             <div class="row-head"><span>Cadrage</span><output id="pos-val">—</output></div>
+            <!-- toute l'image de la vidéo ; le cadre clair = ce que montre l'écran (600 × 1024) -->
+            <div id="crop" class="crop" hidden>
+              <div id="crop-frame" class="crop-frame" aria-hidden="true">
+                <img id="crop-img" alt="" draggable="false">
+                <div id="crop-win" class="crop-win"></div>
+              </div>
+            </div>
             <input id="video-pos" type="range" min="0" max="100" step="1" aria-label="Cadrage de la vidéo">
+            <p id="crop-help" class="help crop-help"></p>
           </div>
           <label class="row">
             <span>Heure en bas de la vidéo</span>

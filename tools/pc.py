@@ -161,9 +161,29 @@ def main(argv=None) -> None:
                 web.config["version_info"].update(latest=latest, available=available)
             time.sleep(30 * 60)
 
-    def restart():   # « Mettre à jour maintenant » : relance (qui met à jour) puis ferme
-        relaunch(argv, extra=["--wait", "--no-browser"])
-        display.running = False
+    def restart():
+        """« Mettre à jour maintenant » : téléchargement et installation ici même
+        (la télécommande suit la progression), puis relance sur le nouveau code."""
+        info = web.config["version_info"]
+        if info.get("progress") and not info["progress"].get("error"):
+            return   # déjà en cours
+
+        def report(text, frac):
+            info["progress"] = {"text": text, "pct": int(frac * 100), "error": None}
+
+        def work():
+            report("Téléchargement…", 0.0)
+            sha = miseajour.update(ROOT, report)
+            if not sha:
+                info["progress"] = {"text": "Échec de la mise à jour (connexion Internet ?)",
+                                    "pct": 0, "error": True}
+                return
+            info["progress"] = {"text": "Redémarrage…", "pct": 100, "error": None}
+            time.sleep(0.6)   # le temps que la télécommande affiche 100 %
+            relaunch(argv, extra=["--wait", "--no-browser", "--no-update"])
+            display.running = False
+
+        threading.Thread(target=work, name="maj", daemon=True).start()
 
     web.config["restart"] = restart
     threading.Thread(target=check_updates, name="maj", daemon=True).start()

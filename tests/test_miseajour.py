@@ -55,22 +55,29 @@ def test_update_flow(tmp_path, monkeypatch):
     (root / "requirements-pc.txt").write_text("pygame\n")
     data = make_zip(tmp_path / "z.zip", {"enceinte/app.py": "neuf",
                                          "requirements-pc.txt": "pygame\nrequests\n"}).read_bytes()
-    monkeypatch.setattr(miseajour, "_get", lambda url, timeout, accept=None:
-                        SHA.encode() if url == miseajour.LATEST_URL else data)
+    monkeypatch.setattr(miseajour, "_get", lambda url, timeout, accept=None: SHA.encode())
+
+    def fake_zip(on_progress, expected):
+        for i in range(1, 5):
+            on_progress(i / 4 * 0.97)
+        return data
+    monkeypatch.setattr(miseajour, "_get_zip", fake_zip)
     pip = []
     monkeypatch.setattr(miseajour, "install_requirements", lambda r, python=None: pip.append(r))
     assert miseajour.update_available(root) == (True, SHA)
     msgs = []
-    assert miseajour.update(root, msgs.append) == SHA
+    assert miseajour.update(root, lambda text, frac: msgs.append(frac)) == SHA
     assert pip == [root]                       # la liste des modules a changé : réinstallés
     assert miseajour.update_available(root) == (False, SHA)
-    assert msgs
+    assert msgs == sorted(msgs) and msgs[-1] == 1.0          # progression croissante, jusqu'à 100 %
+    assert (root / miseajour.SIZE_FILE).read_text() == str(len(data))
 
 
 def test_offline_and_dev_checkout(tmp_path, monkeypatch):
     def offline(*a, **k):
         raise OSError("pas d'Internet")
     monkeypatch.setattr(miseajour, "_get", offline)
+    monkeypatch.setattr(miseajour, "_download", offline)
     assert miseajour.latest_version() is None
     assert miseajour.update_available(tmp_path) == (False, None)
     assert miseajour.update(tmp_path) is None
@@ -89,8 +96,8 @@ def test_remote_update_button(tmp_path):
     app.config["version_info"] = {"current": "b" * 40, "latest": SHA, "available": True,
                                   "supported": True}
     v = web.get("/api/version").get_json()
-    assert v == {"current": "bbbbbbb", "latest": "aaaaaaa", "available": True, "supported": True}
+    assert v == {"current": "bbbbbbb", "latest": "aaaaaaa", "available": True, "supported": True,
+                 "progress": None}
     assert web.post("/api/update", base_url="http://enceinte.local").status_code == 403
     assert web.post("/api/update", base_url="http://localhost:8080").status_code == 202
-    time.sleep(0.8)
     assert called == [1]

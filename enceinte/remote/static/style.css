@@ -53,7 +53,14 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 /* Nouvelle version */
 .update-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
                border-color: var(--accent); background: var(--accent-soft); }
-.update-card .title { white-space: normal; }
+.update-card .title { white-space: normal; flex: none; }
+.upd-main { flex: 1 1 300px; min-width: 0; }
+.upd-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.upd-progress { flex: 1 1 160px; display: flex; align-items: center; gap: 10px; min-width: 140px; }
+.upd-progress .progress { flex: 1; margin: 0; height: 8px; border-radius: 4px; }
+.upd-progress .progress span { background: var(--accent); border-radius: 4px; transition: width .3s ease; }
+.upd-progress output { color: var(--text); font-size: 14px; font-weight: 650; min-width: 3.2em; text-align: right; }
+.update-card.failed { border-color: #e5a33a; background: rgba(229,163,58,.10); }
 .update-card .help { margin: 4px 0 0; color: var(--text); }
 .btn.primary-red { background: var(--accent); border-color: var(--accent); color: #fff; }
 @media (min-width: 900px) { .update-card { grid-column: 1 / -1; } }
@@ -190,7 +197,7 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
 .video-list:empty { display: none; }
 .vwrap { position: relative; }
 .vtile { position: relative; width: 100%; display: block; appearance: none; border: 2px solid transparent; padding: 0; margin: 0; background: #24242a;
-         border-radius: 14px; overflow: hidden; aspect-ratio: 1; cursor: pointer; color: var(--text); font: inherit; }
+         border-radius: 14px; overflow: hidden; aspect-ratio: 600 / 1024; cursor: pointer; color: var(--text); font: inherit; }
 .vtile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vtile[aria-pressed="true"] { border-color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
 .vtile .vname { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; font-size: 12px; font-weight: 600;
@@ -202,6 +209,17 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: 11px; }
 .vtile.err .vstate { color: #e5a33a; }
 .vdel { position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0;
         display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
+/* Cadrage : image entière, cadre de l'écran déplaçable */
+.crop { display: flex; justify-content: center; margin: 10px 0 4px; }
+.crop-frame { position: relative; height: 240px; max-width: 100%; border-radius: 10px; overflow: hidden;
+              touch-action: none; cursor: grab; background: #000; }
+.crop-frame.dragging { cursor: grabbing; }
+.crop-frame img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain;
+                  -webkit-user-select: none; user-select: none; pointer-events: none; }
+.crop-win { position: absolute; border: 2px solid #fff; border-radius: 6px;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58); pointer-events: none; }
+.crop.fixed .crop-frame { cursor: default; }
+.crop-help { margin-top: 2px; }
 #video-settings { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 
 .install { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.45; margin: 4px 8px 0; }

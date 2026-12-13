@@ -132,29 +132,73 @@ def install_requirements(root: Path, python: str | None = None) -> bool:
     return r.returncode == 0
 
 
+DEFAULT_ZIP_SIZE = 4_500_000   # GitHub n'annonce pas la taille : estimation
+SIZE_FILE = ".taille-archive"   # taille du dernier téléchargement (meilleure estimation)
+
+
+def _download(url: str, on_progress, expected: int, timeout: float = 60) -> bytes:
+    """Téléchargement par morceaux ; on_progress(fraction 0..1, estimée si la
+    taille n'est pas annoncée)."""
+    req = urllib.request.Request(url, headers={"User-Agent": "enceinte-simulation"})
+    chunks, got = [], 0
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        total = int(resp.headers.get("Content-Length") or 0) or expected
+        while True:
+            block = resp.read(64 * 1024)
+            if not block:
+                break
+            chunks.append(block)
+            got += len(block)
+            on_progress(min(0.97, got / max(total, 1)))
+    return b"".join(chunks)
+
+
 def update(root: Path, progress=None) -> str | None:
     """Télécharge et installe la dernière version. Renvoie son numéro, ou None
-    en cas d'échec (la version installée reste utilisable)."""
+    en cas d'échec (la version installée reste utilisable).
+
+    progress(texte, fraction) : fraction de 0 à 1 (téléchargement ~80 %,
+    installation, modules), pour une barre de progression."""
     root = Path(root)
-    say = progress or (lambda text: None)
+
+    def say(text, frac):
+        if progress:
+            try:
+                progress(text, frac)
+            except TypeError:      # ancien appel : progress(texte)
+                progress(text)
+
     before = _digest(root / REQUIREMENTS)
-    say("Téléchargement de la nouvelle version…")
     try:
-        data = _get(ZIP_URL, timeout=60)
+        expected = int((root / SIZE_FILE).read_text().strip())
+    except (OSError, ValueError):
+        expected = DEFAULT_ZIP_SIZE
+    say("Téléchargement…", 0.0)
+    try:
+        data = _get_zip(lambda f: say("Téléchargement…", 0.80 * f), expected)
     except OSError:
         return None
     with tempfile.TemporaryDirectory(prefix="enceinte-zip-") as tmp:
         zp = Path(tmp) / "logiciel.zip"
         zp.write_bytes(data)
-        say("Installation…")
+        say("Installation…", 0.82)
         try:
             sha = apply_zip(zp, root)
         except (OSError, ValueError, zipfile.BadZipFile):
             return None
+    try:
+        (root / SIZE_FILE).write_text(str(len(data)))
+    except OSError:
+        pass
     if _digest(root / REQUIREMENTS) != before:
-        say("Mise à jour des modules Python…")
+        say("Mise à jour des modules Python…", 0.90)
         install_requirements(root)
+    say("Terminé", 1.0)
     return sha
+
+
+def _get_zip(on_progress, expected: int) -> bytes:
+    return _download(ZIP_URL, on_progress, expected)
 
 
 class Splash:
@@ -175,17 +219,25 @@ class Splash:
         except Exception:
             pass
 
-    def __call__(self, text: str) -> None:
+    def __call__(self, text: str, frac: float | None = None) -> None:
         if not self.ok:
-            print(text, flush=True)
+            print(text if frac is None else f"{text} {int(frac * 100)} %", flush=True)
             return
         pg = self.pg
         pg.event.pump()
         self.win.fill((24, 24, 28))
         title = self.font.render("Mise à jour de l'enceinte", True, (240, 240, 240))
         sub = self.font.render(text, True, (170, 170, 180))
-        self.win.blit(title, (24, 30))
-        self.win.blit(sub, (24, 72))
+        self.win.blit(title, (24, 22))
+        self.win.blit(sub, (24, 56))
+        if frac is not None:   # barre de progression
+            bar = pg.Rect(24, 96, 412, 10)
+            pg.draw.rect(self.win, (58, 58, 66), bar, border_radius=5)
+            fill = bar.copy()
+            fill.width = max(10, int(bar.width * max(0.0, min(1.0, frac))))
+            pg.draw.rect(self.win, (216, 40, 58), fill, border_radius=5)
+            pct = self.font.render(f"{int(frac * 100)} %", True, (170, 170, 180))
+            self.win.blit(pct, (436 - pct.get_width(), 56))
         pg.display.flip()
 
     def close(self) -> None:

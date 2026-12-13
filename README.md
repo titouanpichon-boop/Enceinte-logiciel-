@@ -189,7 +189,8 @@ simulation regarde sur GitHub s'il existe une nouvelle version ; si oui, une
 petite fenêtre « Mise à jour de l'enceinte » s'affiche quelques secondes,
 puis la nouvelle version se lance. Si une version sort pendant que la
 simulation tourne, la télécommande affiche **Nouvelle version disponible** :
-le bouton **Mettre à jour maintenant** ferme et rouvre l'écran tout seul.
+le bouton **Mettre à jour maintenant** télécharge la version (barre de
+progression à côté du titre) puis ferme et rouvre l'écran tout seul.
 Sans Internet, la version installée se lance normalement. En secours : menu
 Démarrer → **Enceinte - mettre à jour** (ou relancer la même commande). Les réglages et les vidéos du PC sont
 gardés à part (`%LOCALAPPDATA%\Enceinte\donnees`) : une mise à jour ne les
@@ -352,10 +353,12 @@ le son (le son reste celui de la musique Bluetooth).
 3. La première vidéo prête est choisie automatiquement. Toucher une vignette
    pour la choisir et l'afficher tout de suite (mode Vidéo). La croix la
    supprime.
-4. **Cadrage** : une vidéo en portrait ou en paysage ne tient pas dans un
-   écran 600×1024 ; le curseur choisit la partie montrée (haut, centre, bas).
-   Une vidéo d'iPhone filmée en hauteur remplit presque tout l'écran.
-   L'aperçu de la vignette suit le curseur, l'écran change au lâcher.
+4. **Cadrage** : la télécommande montre toute l'image de la vidéo, avec un
+   cadre clair au format de l'écran (600×1024) : c'est la partie affichée.
+   Faire glisser le cadre (ou le curseur) : de haut en bas pour une vidéo
+   filmée en hauteur, de gauche à droite pour une vidéo en largeur. Les
+   vignettes suivent, l'écran change au lâcher. Une vidéo déjà au format de
+   l'écran est affichée en entière.
 5. **Heure en bas de la vidéo** (activé par défaut) : la petite ligne de
    l'écran de l'heure (« 3:42 p.m. ») s'affiche en bas de la vidéo, en
    blanc, avec une ombre et un léger dégradé sombre pour rester lisible.
