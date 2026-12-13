@@ -101,3 +101,39 @@ def test_remote_update_button(tmp_path):
     assert web.post("/api/update", base_url="http://enceinte.local").status_code == 403
     assert web.post("/api/update", base_url="http://localhost:8080").status_code == 202
     assert called == [1]
+
+
+def test_identical_files_untouched_and_locked_retry(tmp_path, monkeypatch):
+    """Windows : un fichier ouvert (police…) ne peut pas être remplacé.
+    Inchangé → on n'y touche pas ; changé → on réessaie puis on abandonne proprement."""
+    root = tmp_path / "logiciel"
+    (root / "assets").mkdir(parents=True)
+    (root / "assets" / "police.ttf").write_bytes(b"police")
+    z = make_zip(tmp_path / "z.zip", {"enceinte/app.py": "neuf", "assets/police.ttf": "police"})
+    real_copy = miseajour.shutil.copy2
+
+    def copy_locked(src, dst):
+        if str(dst).endswith(".ttf"):
+            raise PermissionError(32, "fichier utilisé")
+        return real_copy(src, dst)
+    monkeypatch.setattr(miseajour.shutil, "copy2", copy_locked)
+    assert miseajour.install(z, root) == SHA            # police identique : pas recopiée
+    z2 = make_zip(tmp_path / "z2.zip", {"enceinte/app.py": "neuf", "assets/police.ttf": "autre"})
+    monkeypatch.setattr(miseajour.time, "sleep", lambda s: None)
+    assert miseajour.install(z2, root, tries=3) is None  # police changée et bloquée : échec propre
+    assert miseajour.last_error == "fichier du logiciel encore utilisé"
+
+
+def test_download_then_install(tmp_path, monkeypatch):
+    root = tmp_path / "logiciel"
+    (root / "enceinte").mkdir(parents=True)
+    data = make_zip(tmp_path / "z.zip", {"enceinte/app.py": "neuf"}).read_bytes()
+    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected: data)
+    zp = tmp_path / "donnees" / "mise-a-jour.zip"
+    fr = []
+    assert miseajour.download(zp, root, lambda t, f: fr.append(f))
+    assert zp.read_bytes() == data and not (root / "enceinte" / "app.py").exists()   # pas encore installé
+    assert miseajour.install(zp, root) == SHA
+    assert (root / "enceinte" / "app.py").read_text() == "neuf"
+    monkeypatch.setattr(miseajour, "_get_zip", lambda on_progress, expected: b"pas un zip")
+    assert not miseajour.download(zp, root)

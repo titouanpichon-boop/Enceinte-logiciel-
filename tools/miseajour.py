@@ -16,12 +16,15 @@ logiciel est cassé ou trop ancien.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -77,6 +80,13 @@ def _digest(path: Path) -> str | None:
         return None
 
 
+def _same(a: Path, b: Path) -> bool:
+    try:
+        return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
 def apply_zip(zip_path: Path, root: Path) -> str:
     """Remplace le logiciel de « root » par le contenu de l'archive GitHub.
     Les fichiers sont réécrits sur place (Windows interdit de renommer un
@@ -98,6 +108,8 @@ def apply_zip(zip_path: Path, root: Path) -> str:
             new_files = {p.relative_to(new) for p in new.rglob("*") if p.is_file()}
             for rel in sorted(new_files):
                 dest = root / rel
+                if dest.is_file() and _same(new / rel, dest):
+                    continue   # inchangé : on n'y touche pas (fichier peut-être ouvert)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(new / rel, dest)
             # fichiers disparus de la nouvelle version (dans nos dossiers seulement)
@@ -153,48 +165,88 @@ def _download(url: str, on_progress, expected: int, timeout: float = 60) -> byte
     return b"".join(chunks)
 
 
-def update(root: Path, progress=None) -> str | None:
-    """Télécharge et installe la dernière version. Renvoie son numéro, ou None
-    en cas d'échec (la version installée reste utilisable).
+last_error: str | None = None   # raison du dernier échec, en clair
 
-    progress(texte, fraction) : fraction de 0 à 1 (téléchargement ~80 %,
-    installation, modules), pour une barre de progression."""
-    root = Path(root)
 
-    def say(text, frac):
-        if progress:
-            try:
-                progress(text, frac)
-            except TypeError:      # ancien appel : progress(texte)
-                progress(text)
+def _say(progress, text, frac):
+    if progress:
+        try:
+            progress(text, frac)
+        except TypeError:      # ancien appel : progress(texte)
+            progress(text)
 
-    before = _digest(root / REQUIREMENTS)
+
+def _explain(e: BaseException) -> str:
+    if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32):
+        return "fichier du logiciel encore utilisé"
+    if isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)):
+        return "pas de connexion à GitHub"
+    return str(e) or type(e).__name__
+
+
+def download(dest: Path, root: Path, progress=None, share: float = 0.95) -> bool:
+    """Télécharge la dernière version dans le fichier « dest » (progression
+    de 0 à share). False en cas d'échec (raison dans last_error)."""
+    global last_error
     try:
-        expected = int((root / SIZE_FILE).read_text().strip())
+        expected = int((Path(root) / SIZE_FILE).read_text().strip())
     except (OSError, ValueError):
         expected = DEFAULT_ZIP_SIZE
-    say("Téléchargement…", 0.0)
+    _say(progress, "Téléchargement…", 0.0)
     try:
-        data = _get_zip(lambda f: say("Téléchargement…", 0.80 * f), expected)
-    except OSError:
-        return None
-    with tempfile.TemporaryDirectory(prefix="enceinte-zip-") as tmp:
-        zp = Path(tmp) / "logiciel.zip"
-        zp.write_bytes(data)
-        say("Installation…", 0.82)
-        try:
-            sha = apply_zip(zp, root)
-        except (OSError, ValueError, zipfile.BadZipFile):
-            return None
+        data = _get_zip(lambda f: _say(progress, "Téléchargement…", share * f), expected)
+        zipfile.ZipFile(io.BytesIO(data)).testzip()
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(data)
+    except (OSError, zipfile.BadZipFile) as e:
+        last_error = _explain(e)
+        return False
     try:
-        (root / SIZE_FILE).write_text(str(len(data)))
+        (Path(root) / SIZE_FILE).write_text(str(len(data)))
     except OSError:
         pass
+    return True
+
+
+def install(zip_path: Path, root: Path, progress=None, start: float = 0.0,
+            tries: int = 20) -> str | None:
+    """Installe une archive déjà téléchargée. Réessaie quelques secondes si un
+    fichier est encore ouvert (Windows, juste après la fermeture de l'écran).
+    Renvoie le numéro de version, ou None (raison dans last_error)."""
+    global last_error
+    root = Path(root)
+    before = _digest(root / REQUIREMENTS)
+    _say(progress, "Installation…", max(start, 0.0))
+    for i in range(tries):
+        try:
+            sha = apply_zip(zip_path, root)
+            break
+        except PermissionError as e:   # fichier encore ouvert : on attend un peu
+            last_error = _explain(e)
+            time.sleep(0.5)
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            last_error = _explain(e)
+            return None
+    else:
+        return None
     if _digest(root / REQUIREMENTS) != before:
-        say("Mise à jour des modules Python…", 0.90)
+        _say(progress, "Mise à jour des modules Python…", max(start, 0.9))
         install_requirements(root)
-    say("Terminé", 1.0)
+    _say(progress, "Terminé", 1.0)
     return sha
+
+
+def update(root: Path, progress=None) -> str | None:
+    """Télécharge et installe la dernière version (au lancement, avant que le
+    logiciel n'ouvre ses fichiers). Renvoie son numéro, ou None en cas
+    d'échec (la version installée reste utilisable).
+
+    progress(texte, fraction) : fraction de 0 à 1, pour une barre de progression."""
+    with tempfile.TemporaryDirectory(prefix="enceinte-zip-") as tmp:
+        zp = Path(tmp) / "logiciel.zip"
+        if not download(zp, root, progress, share=0.80):
+            return None
+        return install(zp, root, progress, start=0.82)
 
 
 def _get_zip(on_progress, expected: int) -> bytes:

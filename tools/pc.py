@@ -66,8 +66,14 @@ def setup_environment(data: Path) -> None:
 
 def relaunch(argv, extra) -> None:
     """Relance ce programme (nouveau code) dans un autre processus."""
-    args = [a for a in (sys.argv[1:] if argv is None else argv)
-            if a not in ("--wait", "--no-update")]
+    args, skip = [], False
+    for a in (sys.argv[1:] if argv is None else argv):
+        if skip:
+            skip = False
+        elif a == "--apply":
+            skip = True        # et sa valeur
+        elif a not in ("--wait", "--no-update") and not a.startswith("--apply="):
+            args.append(a)
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args, *extra],
                      cwd=str(ROOT), creationflags=miseajour.NO_WINDOW)
 
@@ -109,6 +115,7 @@ def main(argv=None) -> None:
     p.add_argument("--speed", default=None)
     p.add_argument("--no-update", action="store_true", help="pas de mise à jour automatique")
     p.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)  # relance après mise à jour
+    p.add_argument("--apply", default=None, help=argparse.SUPPRESS)       # archive à installer
     args = p.parse_args(argv)
 
     data = data_dir()
@@ -118,6 +125,21 @@ def main(argv=None) -> None:
         end = time.monotonic() + 20
         while already_running(args.port) and time.monotonic() < end:
             time.sleep(0.3)
+    if args.apply:   # mise à jour téléchargée par la télécommande : installée maintenant,
+        zp = Path(args.apply)   # l'ancienne fenêtre étant fermée (fichiers libérés)
+        splash = miseajour.Splash()
+        sha = miseajour.install(zp, ROOT, splash, start=0.95)
+        if not sha:
+            splash(f"Échec : {miseajour.last_error}. Lancement de la version actuelle…", None)
+            time.sleep(2.5)
+        splash.close()
+        try:
+            zp.unlink()
+        except OSError:
+            pass
+        if sha:   # relance sur le nouveau code (pc.py compris)
+            relaunch(argv, extra=["--no-update"])
+            return
     if already_running(args.port):   # déjà lancée : on montre juste la télécommande
         print(f"La simulation tourne déjà : {url}")
         if not args.no_browser:
@@ -130,7 +152,7 @@ def main(argv=None) -> None:
             splash = miseajour.Splash()
             sha = miseajour.update(ROOT, splash)
             splash(("Version " + sha[:7] + " installée, lancement…") if sha
-                   else "Échec (pas d'Internet ?), lancement de la version actuelle…")
+                   else f"Échec ({miseajour.last_error}) : version actuelle…", None)
             time.sleep(0.8)
             splash.close()
             if sha:   # relance avec le nouveau code
@@ -172,15 +194,17 @@ def main(argv=None) -> None:
             info["progress"] = {"text": text, "pct": int(frac * 100), "error": None}
 
         def work():
-            report("Téléchargement…", 0.0)
-            sha = miseajour.update(ROOT, report)
-            if not sha:
-                info["progress"] = {"text": "Échec de la mise à jour (connexion Internet ?)",
+            # téléchargement ici (la télécommande suit la barre) ; l'installation
+            # se fait après la fermeture de l'écran : sous Windows, un fichier
+            # ouvert (polices…) ne peut pas être remplacé
+            zp = data / "mise-a-jour.zip"
+            if not miseajour.download(zp, ROOT, report):
+                info["progress"] = {"text": f"Échec du téléchargement ({miseajour.last_error}).",
                                     "pct": 0, "error": True}
                 return
             info["progress"] = {"text": "Redémarrage…", "pct": 100, "error": None}
             time.sleep(0.6)   # le temps que la télécommande affiche 100 %
-            relaunch(argv, extra=["--wait", "--no-browser", "--no-update"])
+            relaunch(argv, extra=["--wait", "--no-browser", "--no-update", "--apply", str(zp)])
             display.running = False
 
         threading.Thread(target=work, name="maj", daemon=True).start()
