@@ -10,6 +10,9 @@ Sommaire : [installation sur le Pi](#installation-sur-le-raspberry-pi) ·
 [dépannage](#dépannage) · [sur un PC Windows 11](#sur-un-pc-windows-11) ·
 [essayer sur PC](#essayer-sur-pc)
 
+> Également dans ce dépôt : **[AudioSwitch](audioswitch/README.md)**, petite
+> application Windows pour basculer Enceintes ⇄ Casque en un clic.
+
 ## Avancement
 
 | Étape | Contenu | État |
