@@ -527,6 +527,7 @@ assets/fonts/        polices libres OFL (Manrope, Nunito) + licences
 docs/reference/      captures de référence (style)
 docs/captures/       captures de l'écran à chaque étape
 docs/historique.md   résumé de la discussion et des décisions
+docs/prompt-reprise.md  prompt pour reprendre le projet dans une nouvelle conversation
 tools/capture.py     rendu sans écran en PNG
 tools/animate.py     GIF du défilement des paroles
 tools/make_icons.py  icônes de la télécommande (mosaïque bombée)
